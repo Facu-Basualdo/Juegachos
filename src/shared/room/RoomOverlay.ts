@@ -96,6 +96,16 @@ const CSS = `
 .mg-room__vote-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mg-room__vote:hover { border-color: #111; transform: translateY(-2px); box-shadow: 0 6px 0 -3px #111; }
 .mg-room__vote--mine { border-color: #111; box-shadow: 0 0 0 2.5px #111; }
+.mg-room__vote-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.mg-room__vote-voters { display: flex; flex-wrap: wrap; gap: 4px; }
+.mg-room__vote-voters:empty { display: none; }
+.mg-room__voter {
+  max-width: 100%; padding: 2px 8px; border-radius: 999px;
+  background: rgba(17, 17, 17, 0.08); color: #111;
+  font-size: 11px; font-weight: 700; line-height: 1.5;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mg-room__voter--me { background: #111; color: #efeee6; }
 .mg-room__vote-count { font-size: 12px; font-weight: 700; color: #6f6d5e; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mg-room__actions { display: flex; gap: 10px; margin-top: 6px; }
 .mg-room__actions .mg-room__btn { flex: 1; }
@@ -204,11 +214,17 @@ export class RoomOverlay {
   // ── Votacion: estado para actualizar in-place (sin reconstruir el DOM en
   // cada sync, que hace titilar el modal y borra el countdown) ─────────────
   private voteSig: string | null = null;
-  private voteEls: Map<string, { btn: HTMLButtonElement; count: HTMLSpanElement }> | null = null;
+  private voteEls: Map<
+    string,
+    { btn: HTMLButtonElement; count: HTMLSpanElement; voters: HTMLSpanElement }
+  > | null = null;
   /** Opcion elegida localmente, resaltada al toque antes de que confirme la DB. */
   private voteOptimisticMine: string | null = null;
   private voteLastCounts: Record<string, number> = {};
+  private voteLastVoters: Record<string, string[]> = {};
   private voteLastServerMine: string | null = null;
+  /** Nombre propio en la votacion: se marca "vos" y entra optimista a su opcion. */
+  private voteMe: string | null = null;
 
   // ── Briefing: firma + refs para actualizar el boton "Listo" y el contador
   // in-place (misma razon que la votacion: no reconstruir el DOM en cada sync).
@@ -622,10 +638,12 @@ export class RoomOverlay {
     /** Cantidad de votos por opcion. */
     counts: Record<string, number>;
     /**
-     * Quien voto cada opcion (en orden de llegada a la sala). El overlay no lo usa; la
-     * sala 3D lo muestra arriba de cada afiche y en su panel.
+     * Quien voto cada opcion (en orden de llegada a la sala). El overlay lo muestra
+     * como nombres debajo de cada juego; la sala 3D, arriba de cada afiche y en su panel.
      */
     voters?: Record<string, string[]>;
+    /** Nombre propio: su chip dice "vos" y se mueve al toque al votar. */
+    me?: string;
     myVote: string | null;
     onVote: (optionId: string) => void;
     /** Ronda que se vota (parte de la firma: una votacion nueva se reconstruye). */
@@ -651,8 +669,9 @@ export class RoomOverlay {
     // contadores y resaltado. Se re-renderiza en cada sync/voto/poll; reconstruir
     // el DOM cada vez hace titilar el modal y borra el countdown hasta el proximo
     // tick. Actualizar in-place lo mantiene estable.
+    this.voteMe = opts.me ?? null;
     if (this.voteSig === sig && this.voteEls && this.root.style.display !== "none") {
-      this.updateVotes(opts.counts, opts.myVote);
+      this.updateVotes(opts.counts, opts.myVote, opts.voters ?? {});
       return;
     }
 
@@ -662,7 +681,10 @@ export class RoomOverlay {
     this.addTitle(opts.title ?? "Elegi el proximo juego");
     this.addTime();
 
-    const els = new Map<string, { btn: HTMLButtonElement; count: HTMLSpanElement }>();
+    const els = new Map<
+      string,
+      { btn: HTMLButtonElement; count: HTMLSpanElement; voters: HTMLSpanElement }
+    >();
     const wrap = document.createElement("div");
     wrap.className = "mg-room__votes";
     for (const opt of opts.options) {
@@ -688,9 +710,15 @@ export class RoomOverlay {
         main.append(thumb);
       }
 
+      // Titulo + quien lo voto (un chip por jugador, vacio hasta el primer voto).
+      const text = document.createElement("span");
+      text.className = "mg-room__vote-text";
       const title = document.createElement("span");
       title.textContent = opt.title;
-      main.append(title);
+      const voters = document.createElement("span");
+      voters.className = "mg-room__vote-voters";
+      text.append(title, voters);
+      main.append(text);
 
       const count = document.createElement("span");
       count.className = "mg-room__vote-count";
@@ -700,35 +728,67 @@ export class RoomOverlay {
         // Resaltado optimista: se marca al toque, sin esperar el round-trip a la
         // DB. El refresh posterior lo confirma (y corrige los contadores).
         this.voteOptimisticMine = opt.id;
-        this.updateVotes(this.voteLastCounts, this.voteLastServerMine);
+        this.updateVotes(this.voteLastCounts, this.voteLastServerMine, this.voteLastVoters);
         opts.onVote(opt.id);
       });
       wrap.append(btn);
-      els.set(opt.id, { btn, count });
+      els.set(opt.id, { btn, count, voters });
     }
     this.boxEl.append(wrap);
     this.addHint("Gana la mayoria; empate se define al azar");
 
     this.voteEls = els;
     this.voteOptimisticMine = null;
-    this.updateVotes(opts.counts, opts.myVote);
+    this.updateVotes(opts.counts, opts.myVote, opts.voters ?? {});
   }
 
-  /** Refresca contadores y resaltado de la votacion sin tocar el resto del DOM. */
-  private updateVotes(counts: Record<string, number>, serverMine: string | null): void {
+  /** Refresca contadores, votantes y resaltado sin tocar el resto del DOM. */
+  private updateVotes(
+    counts: Record<string, number>,
+    serverMine: string | null,
+    voters: Record<string, string[]>,
+  ): void {
     this.voteLastCounts = counts;
     this.voteLastServerMine = serverMine;
-    // La DB ya registro nuestro voto: se descarta el resaltado optimista.
-    if (serverMine !== null) this.voteOptimisticMine = null;
-    const mine = serverMine ?? this.voteOptimisticMine;
+    this.voteLastVoters = voters;
+    // La DB ya registro el voto que elegi: se descarta el optimista. Comparar con
+    // la opcion (y no solo "hay voto") importa al CAMBIAR el voto: mientras la DB
+    // siga con el anterior, el optimista manda.
+    if (serverMine !== null && serverMine === this.voteOptimisticMine) {
+      this.voteOptimisticMine = null;
+    }
+    const pending = this.voteOptimisticMine;
+    const mine = pending ?? serverMine;
+    const me = this.voteMe;
 
     if (!this.voteEls) return;
-    for (const [id, { btn, count }] of this.voteEls) {
+    for (const [id, { btn, count, voters: votersEl }] of this.voteEls) {
       let n = counts[id] ?? 0;
-      // Voto optimista que la DB todavia no cuenta: se suma 1 para feedback ya.
-      if (serverMine === null && this.voteOptimisticMine === id) n += 1;
+      // Voto optimista que la DB todavia no refleja: se mueve el +1 ya.
+      if (pending !== null) {
+        if (pending === id) n += 1;
+        if (serverMine === id) n -= 1;
+      }
       count.textContent = n === 1 ? "1 voto" : `${n} votos`;
       btn.classList.toggle("mg-room__vote--mine", mine === id);
+
+      let names = voters[id] ?? [];
+      if (me !== null && pending !== null) {
+        names = names.filter((p) => p !== me);
+        if (pending === id) names = [...names, me];
+      }
+      const sig = names.join("\n");
+      if (votersEl.dataset.sig === sig) continue;
+      votersEl.dataset.sig = sig;
+      votersEl.replaceChildren(
+        ...names.map((p) => {
+          const chip = document.createElement("span");
+          chip.className = "mg-room__voter" + (p === me ? " mg-room__voter--me" : "");
+          chip.textContent = p === me ? "vos" : p;
+          chip.title = p;
+          return chip;
+        }),
+      );
     }
   }
 

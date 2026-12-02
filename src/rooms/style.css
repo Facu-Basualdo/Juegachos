@@ -416,6 +416,50 @@ a {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
+/* ---------- Juegos elegidos por el anfitrion (vista de invitado) ---------- */
+/* Mismas mini portadas que la grilla del host, pero de solo lectura: sin hover
+   ni cursor, y el numero de orden en la esquina para no tapar la portada. */
+/* En el celular la achica a 96px la media query de .playlist (mas abajo). */
+.lobby-games {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lobby-games__summary {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.lobby-games__summary:last-child {
+  margin-bottom: 0;
+}
+
+.playlist__item--static {
+  cursor: default;
+  border-color: var(--ink);
+}
+
+.playlist__item--static:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.playlist__item--static .playlist__order {
+  top: 6px;
+  left: 6px;
+  transform: none;
+  min-width: 26px;
+  height: 26px;
+  border-width: 2px;
+  font-size: 13px;
+}
+
 /* ---------- Buscador + filtros de la grilla de juegos ---------- */
 .playlist-head {
   display: flex;
