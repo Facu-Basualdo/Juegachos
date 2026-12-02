@@ -16,3 +16,7 @@ export const COUNTDOWN_STEP = 700;
 
 /** Largo maximo de una pista / adivinanza (el server tambien acota). */
 export const MAX_WORD_LEN = 24;
+
+/** Cuanto se muestra el veredicto del partido (quien gano y por que) antes de
+ *  reportar el puntaje y que el RoomOverlay tome la pantalla (ms). */
+export const FINAL_BOARD_MS = 9000;

@@ -504,8 +504,19 @@ export interface ImState {
 }
 
 export interface ImGameover {
-  /** `place` compartido en los empates (1, 1, 3). */
-  ranking: { nickname: string; place: number; total: number }[];
+  /**
+   * Ordenado por puesto. Desempate: total, despues mas `saw`, despues menos `caught`;
+   * si coinciden las tres cosas el `place` se comparte (1, 1, 3).
+   */
+  ranking: {
+    nickname: string;
+    place: number;
+    total: number;
+    /** Rondas en que, siendo inocente, voto a un impostor ("lo vio"). */
+    saw: number;
+    /** Veces que lo descubrieron siendo impostor y no adivino la palabra. */
+    caught: number;
+  }[];
 }
 
 /** Motivo de rechazo de una pista, para mostrarselo al que la escribio. */
