@@ -177,7 +177,7 @@ Some room games stream each player's live position over their own **ephemeral br
 | Juego | Trafico con 8 jugadores | Veredicto |
 | --- | --- | --- |
 | `car-race` | 8 x 10/s = **80/s** | **Migrado al server** (`/carrace`). Rozaba el tope: el socket moria y desaparecian todos. |
-| `cannon-dodge` | 8 x 10/s = **80/s** | **Mismo perfil que car-race: el candidato obvio si vuelve a pasar.** Hoy aguanta por el canal resiliente + el keepalive de `NET_IDLE_MS`, pero el techo es el mismo. |
+| `cannon-dodge` | 8 x 10/s = **80/s** | **Migrado al server** (`/cannondodge`, relay como `car-race`). Paso lo anunciado: con la sala llena los piratas desaparecian a mitad de la ronda (issue #164). Sin server cae a su `DodgeChannel`. |
 | `paint-turf` | 8 x 25/s = **200/s** | **Nacio en el server**, no en un canal: a esa cadencia Supabase lo mata. Es menos de la mitad de lo que ya mueve PONG. |
 | `derrumbe` | 8 x 20/s = **160/s** de subida (+ 20 snapshots/s de bajada por sala) | **Nacio en el server**: el piso es estado compartido y la cadencia tambien pasa el tope. |
 | `rocket-arena` | 8 x 12.5/s = **100/s** | **Pasado de tope** (`NET_SEND_MS` 80). Deuda conocida; esta `hidden` igual. Si se revive, va al server. |
@@ -195,7 +195,7 @@ O sea: el motivo para mudarse al server es **volumen**, no "estar en un canal". 
 
 **2. `subscribe()` sin callback de estado es un bug.** A bare `channel.subscribe()` never tells you that the channel died (`CHANNEL_ERROR` / `TIMED_OUT` / `CLOSED`), and nothing re-subscribes it. The failure is silent and total: no snapshot ever arrives again, every remote goes stale and gets purged, and the player finishes the round alone thinking the others vanished. Worse, `RealtimeChannel.send()` on a channel that can't push **silently falls back to a REST POST per message**, so a game heartbeating at 10/s starts hammering the broadcast endpoint. So: pass the status callback, keep a `ready` flag, **gate `send()` on it**, and rebuild the channel with backoff when it drops (see `DodgeChannel.open` / `scheduleReopen`). Pair it with a generous `REMOTE_STALE_MS` (6 s, not 2.5) so a normal network hiccup freezes a rival in place instead of deleting him.
 
-**Correccion a "rebuild the channel" (encontrada en `RoomChannel`, verificada leyendo realtime-js y cortando el websocket en una sala de prueba):** rearmar el canal ante `CHANNEL_ERROR` / `TIMED_OUT` es contraproducente. Cuando se cae el socket, realtime-js deja el canal en error y **lo vuelve a unir solo** al reconectar (el callback recibe otro `SUBSCRIBED`). Si en el medio se lo desarma, `removeChannel` con el socket caido tarda, y `supabase.channel(topic)` **devuelve el canal existente** mientras siga en la lista: el "canal nuevo" es el mismo objeto, `subscribe()` sobre el no hace nada, los `.on()` quedan duplicados y el `unsubscribe` pendiente termina cerrandolo. Lo correcto: en error / timeout solo bajar `ready`; al `SUBSCRIBED` siguiente volver a hacer `track()` de la presencia (vive en la conexion) y releer lo perdido; rearmar **solo** ante un `CLOSED` que no provoco uno mismo, y esperando a que el viejo salga de la lista. Ese es el patron de `src/shared/room/channel.ts`. `DodgeChannel`, `TempleChannel`, `InkChannel` y `RaceChannel` todavia rearman ante cualquier caida: tienen este problema latente y conviene migrarlos al patron de `RoomChannel` (no se toco ninguno: hay que probar cada juego).
+**Correccion a "rebuild the channel" (encontrada en `RoomChannel`, verificada leyendo realtime-js y cortando el websocket en una sala de prueba):** rearmar el canal ante `CHANNEL_ERROR` / `TIMED_OUT` es contraproducente. Cuando se cae el socket, realtime-js deja el canal en error y **lo vuelve a unir solo** al reconectar (el callback recibe otro `SUBSCRIBED`). Si en el medio se lo desarma, `removeChannel` con el socket caido tarda, y `supabase.channel(topic)` **devuelve el canal existente** mientras siga en la lista: el "canal nuevo" es el mismo objeto, `subscribe()` sobre el no hace nada, los `.on()` quedan duplicados y el `unsubscribe` pendiente termina cerrandolo. Lo correcto: en error / timeout solo bajar `ready`; al `SUBSCRIBED` siguiente volver a hacer `track()` de la presencia (vive en la conexion) y releer lo perdido; rearmar **solo** ante un `CLOSED` que no provoco uno mismo, y esperando a que el viejo salga de la lista. Ese es el patron de `src/shared/room/channel.ts`. `DodgeChannel` ya lo sigue (era la otra mitad de "desaparecen todos a mitad de la ronda" en Cannon Dodge, issue #164). `TempleChannel`, `InkChannel` y `RaceChannel` todavia rearman ante cualquier caida: tienen este problema latente y conviene migrarlos al patron de `RoomChannel` (no se toco ninguno: hay que probar cada juego).
 
 Also: drive the heartbeat off `setInterval`, never off the `requestAnimationFrame` loop — browsers pause rAF in background tabs, so a still player would stop broadcasting and disappear for everyone else. `rocket-arena`, `typing-race` and `monopoly-mundial` still call `subscribe()` bare; they predate this and haven't been migrated (`car-race`'s `RaceChannel` was migrated: status callback + `ready`-gated `send()` + reopen with backoff, plus its heartbeat moved off the rAF loop onto a `setInterval` with an idle keepalive).
 
@@ -229,8 +229,9 @@ landing y en arenas de sala; es el unico juego del server que no es solo de sala
 cuerdas gigantes que aceleran: el server lleva el reloj del que sale el angulo de cada cuerda y
 resuelve los empujones; cada cliente juzga su propio golpe), **Laser Show** (`laser-show`, escenario
 redondo de programa de TV barrido por lasers: el server manda la semilla del show y el reloj, y
-resuelve los empujones; cada cliente genera los lasers y juzga su propio toque), **Poolnight** (`poolnight`, pool de bar en equipos: el server es duenio de la mesa, las reglas, los turnos y los bots, y resuelve cada tiro de una vez con una funcion pura; el cliente solo evalua los tramos de movimiento), **Chori y Pan** (`chori-y-pan`, plataformero cooperativo por parejas: hibrido como Derrumbe — cada cliente simula su heroe y el server arbitra los mecanismos, las muertes y las llegadas de cada pareja; su modo local no usa el server) **y Neon Drift** (`car-race`, **relay** de
-posiciones — el unico juego que no usa el server para arbitrar nada, ver abajo). Ademas,
+resuelve los empujones; cada cliente genera los lasers y juzga su propio toque), **Poolnight** (`poolnight`, pool de bar en equipos: el server es duenio de la mesa, las reglas, los turnos y los bots, y resuelve cada tiro de una vez con una funcion pura; el cliente solo evalua los tramos de movimiento), **Chori y Pan** (`chori-y-pan`, plataformero cooperativo por parejas: hibrido como Derrumbe — cada cliente simula su heroe y el server arbitra los mecanismos, las muertes y las llegadas de cada pareja; su modo local no usa el server), **Neon Drift** (`car-race`, **relay** de
+posiciones — no usa el server para arbitrar nada, ver abajo) **y Cannon Dodge** (`cannon-dodge`, el
+mismo relay para los piratas de la isla). Ademas,
 **La Feria** (la sala 3D, `src/lobby3d/`) usa el namespace `/lobby` como relay de los
 muñecos entre ronda y ronda, reloj compartido y guardian del record de su parkour
 (`server/src/games/lobby.ts`).
@@ -270,7 +271,7 @@ Estructura de `server/` (paquete propio, aislado del build de Vite, con su propi
   usa declara `join(nickname, roster)` y listo.
 - `src/protocol.ts` — tipos de mensajes (por juego: `wb:*` de Bomba Palabra,
   `wc:*` de Cadena de Palabras, `pg:*` de PONG, `bt:*` de Basta, `im:*` de Impostor,
-  `tc:*` de Telefono Cortado, `pt:*` de Manchon, `mt:*` de Imitame, `hp:*` de Papa Caliente, `dr:*` de Derrumbe, `lr:*` de Luz Roja, Luz Verde, `pl:*` de Pista Loca, `ml:*` de Marea de Lava, `lc:*` de La Cuerda, `ls:*` de Laser Show, `bi:*` de Poolnight, `cp:*` de Chori y Pan, `vb:*` de Viborita, `lb:*` de La Feria). **Se duplican en el cliente**
+  `tc:*` de Telefono Cortado, `cd:*` de Cannon Dodge, `pt:*` de Manchon, `mt:*` de Imitame, `hp:*` de Papa Caliente, `dr:*` de Derrumbe, `lr:*` de Luz Roja, Luz Verde, `pl:*` de Pista Loca, `ml:*` de Marea de Lava, `lc:*` de La Cuerda, `ls:*` de Laser Show, `bi:*` de Poolnight, `cp:*` de Chori y Pan, `vb:*` de Viborita, `lb:*` de La Feria). **Se duplican en el cliente**
   (p.ej. `src/games/word-bomb/game/WordBombTransport.ts`,
   `src/games/word-chain/game/WordChainTransport.ts` y
   `src/games/pong/game/PongProtocol.ts`) por la regla de decoupling (no se
@@ -480,6 +481,12 @@ Estructura de `server/` (paquete propio, aislado del build de Vite, con su propi
   cuerpos con la estela de cabezas, y el cuerpo entero viaja solo cuando una viborita entra a su
   vista. Chequeos: `npm run check:viborita` y `npm run check:viborita-net`. Ver el `CLAUDE.md` de
   `viborita` (reemplazo a Agar, el clon de agar.io, antes de mergearse).
+- `src/games/cannondodge.ts` — `CannonDodgeSim`: **relay puro** como el de Neon Drift, para
+  los piratas de Cannon Dodge (`cd:pos`, con el nickname estampado por el server y un tope
+  anti-inundacion de 30 ms por jugador). Recuerda la ultima posicion de cada pirata de la
+  ronda y se la manda al que entra o reconecta, asi los quietos y los hundidos (que solo
+  mandan un keepalive por segundo) aparecen en el acto. Estado scopeado por **ronda**. Ver
+  el `CLAUDE.md` de `cannon-dodge`.
 - `src/games/carrace.ts` — `CarRaceSim`: **relay puro**, el sim mas corto del server y el
   unico que no simula nada. Reenvia el snapshot de posicion de cada auto (`cr:pos`) al
   resto de la sala y estampa el nickname del socket emisor (asi nadie mueve el auto ajeno,
@@ -568,7 +575,7 @@ usan). **Degradacion:** depende del juego. PONG degrada con gracia: sin
 `VITE_GAME_SERVER_URL` la sala cae a un partido local vs IA por jugador (y solo
 sigue siendo 1 jugador en la landing). Neon Drift tambien: sin server el enlace de sala
 cae al broadcast de Supabase de siempre (`RaceChannel`), con su tope de mensajes y su
-cadencia mas baja, pero la carrera es identica. Bomba Palabra, Cadena de Palabras, Basta,
+cadencia mas baja, pero la carrera es identica. Cannon Dodge igual, con su `DodgeChannel`. Bomba Palabra, Cadena de Palabras, Basta,
 Impostor, Telefono Cortado, Manchon, Imitame, Papa Caliente, Derrumbe, Luz Roja, Pista Loca, Marea de Lava, La Cuerda, Laser Show, Poolnight y Viborita **no** pueden: existen por el server (en Bomba/Cadena porque el
 diccionario vive ahi; en Basta e Impostor porque el server arbitra las fases, los votos y el
 puntaje —y en Impostor tambien reparte los roles privados; en Telefono Cortado porque es el
@@ -587,8 +594,8 @@ regla de degradacion del repo). Chori y Pan queda en el medio: su modo local (do
 no toca el server y anda siempre; su sala si lo necesita, porque los mecanismos de cada pareja los
 arbitra el server, y sin el muestra "no disponible".
 
-**Elegir transporte se hace por CONFIGURACION, nunca en runtime.** Neon Drift es el unico
-que tiene dos enlaces posibles, y decide mirando `isGameServerConfigured()`. La tentacion
+**Elegir transporte se hace por CONFIGURACION, nunca en runtime.** Neon Drift y Cannon Dodge
+son los que tienen dos enlaces posibles, y deciden mirando `isGameServerConfigured()`. La tentacion
 es caer al otro transporte cuando la conexion falla (como hace PONG con su IA local), pero
 aca seria un bug mudo: la env es la misma para todos los clientes del deploy, asi que si
 uno solo cae a Supabase mientras el resto sigue en el server, la sala queda partida en dos
@@ -607,8 +614,8 @@ contra el `/health` y gana la primera que contesta.
   el cartel de "no disponible" (antes cada uno leia la env en su `constants.ts`), y lo que
   usa Neon Drift para elegir enlace de sala (server vs Supabase).
 - `resolveGameServerUrl()` — la URL a la que conectarse, con caida al respaldo. **La
-  llaman los diecinueve juegos server-side** en su `connect()` (`word-bomb`, `word-chain`,
-  `basta`, `impostor`, `telefono-cortado`, `pong`, `car-race`, `paint-turf`, `imitame`,
+  llaman los veinte juegos server-side** en su `connect()` (`word-bomb`, `word-chain`,
+  `basta`, `impostor`, `telefono-cortado`, `pong`, `car-race`, `cannon-dodge`, `paint-turf`, `imitame`,
   `hot-potato`, `derrumbe`, `luz-roja`, `pista-loca`, `marea-lava`, `la-cuerda`, `laser-show`, `poolnight`, `chori-y-pan`, `viborita`), que por eso es `async` y
   tiene un flag `connecting`
   contra la doble conexion en la ventana del `await`. Si el resolver viviera solo en la

@@ -195,3 +195,108 @@ body {
   box-shadow: 0 0 14px rgba(242, 177, 52, 0.5);
   transform: translate(-50%, -50%);
 }
+
+/* Room mode: the room strip is pinned to the top edge, so the clock drops below it. */
+.hud--room .hud__time {
+  margin-top: 46px;
+}
+
+/* Room mode: crew list (who is still afloat), top right over the sea. */
+.crew {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  min-width: 150px;
+  max-width: 200px;
+  padding: 8px 12px 9px;
+  border: 2px solid rgba(242, 177, 52, 0.6);
+  border-radius: 10px;
+  background: rgba(6, 60, 82, 0.78);
+  color: #fff3d6;
+  font-size: 13px;
+  pointer-events: none;
+  z-index: 22;
+}
+
+.crew[hidden] {
+  display: none;
+}
+
+.crew__head {
+  margin-bottom: 5px;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #f2b134;
+}
+
+.crew__list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.crew__row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.crew__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--crew-color);
+  border: 2px solid var(--crew-color);
+}
+
+.crew__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crew__row--self .crew__name {
+  font-weight: 700;
+  color: #ffe6a8;
+}
+
+.crew__row--unknown {
+  opacity: 0.55;
+}
+
+.crew__row--sunk {
+  opacity: 0.45;
+}
+
+.crew__row--sunk .crew__dot {
+  background: transparent;
+}
+
+.crew__row--sunk .crew__name {
+  text-decoration: line-through;
+}
+
+/* Phones: the island is letterboxed with sea above it; the list sits there,
+   under the clock (which is centred and would collide with it), and gets compact. */
+@media (max-width: 600px) {
+  .crew {
+    top: 112px;
+    right: 8px;
+    min-width: 0;
+    max-width: 150px;
+    padding: 6px 9px 7px;
+    font-size: 11px;
+  }
+
+  .crew__head {
+    font-size: 10px;
+  }
+
+  .crew__list {
+    gap: 1px;
+  }
+}

@@ -1,6 +1,15 @@
 import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
 
+/** One row of the room crew list: who is still afloat this round. */
+export interface CrewEntry {
+  name: string;
+  color: string;
+  self: boolean;
+  /** `unknown` = no snapshot from him yet (still loading, or his link is down). */
+  status: "afloat" | "sunk" | "unknown";
+}
+
 /** DOM overlay: live survival time plus start / game-over screens + countdown. */
 export class Hud {
   private readonly timeEl: HTMLDivElement;
@@ -12,6 +21,7 @@ export class Hud {
   private readonly hintEl: HTMLDivElement;
   private readonly countdownEl: HTMLDivElement;
   private readonly spectateEl: HTMLDivElement;
+  private readonly crewEl: HTMLDivElement;
   private readonly leaderboard = new LeaderboardPanel();
 
   constructor(container: HTMLElement) {
@@ -55,7 +65,47 @@ export class Hud {
     this.spectateEl = document.createElement("div");
     this.spectateEl.className = "spectate";
 
-    container.append(hud, this.overlayEl, this.countdownEl, this.spectateEl);
+    this.crewEl = document.createElement("div");
+    this.crewEl.className = "crew";
+    this.crewEl.hidden = true;
+
+    container.append(hud, this.overlayEl, this.countdownEl, this.spectateEl, this.crewEl);
+  }
+
+  /** Room mode: leaves room for the room strip pinned to the top edge. */
+  enableRoomLayout(): void {
+    this.timeEl.parentElement?.classList.add("hud--room");
+  }
+
+  /** Room mode: paints the list of pirates, struck through as they sink. */
+  setCrew(entries: CrewEntry[]): void {
+    const afloat = entries.filter((e) => e.status !== "sunk").length;
+    const head = document.createElement("div");
+    head.className = "crew__head";
+    head.textContent = `A FLOTE ${afloat}/${entries.length}`;
+
+    const list = document.createElement("ol");
+    list.className = "crew__list";
+    // Afloat first (seat order), sunk last: the eye reads who is still in it.
+    const ordered = [
+      ...entries.filter((e) => e.status !== "sunk"),
+      ...entries.filter((e) => e.status === "sunk"),
+    ];
+    for (const e of ordered) {
+      const li = document.createElement("li");
+      li.className = `crew__row crew__row--${e.status}`;
+      if (e.self) li.classList.add("crew__row--self");
+      li.style.setProperty("--crew-color", e.color);
+      const dot = document.createElement("span");
+      dot.className = "crew__dot";
+      const name = document.createElement("span");
+      name.className = "crew__name";
+      name.textContent = e.self ? `${e.name} (vos)` : e.name;
+      li.append(dot, name);
+      list.append(li);
+    }
+    this.crewEl.replaceChildren(head, list);
+    this.crewEl.hidden = false;
   }
 
   /** Shows a countdown label ("3" / "2" / "1" / "YA"), or hides it when null. */

@@ -20,12 +20,13 @@ export class Player {
   /** Max distance the player's centre may be from the island centre. */
   private static readonly maxDist = ISLAND_RADIUS - PLAY_INSET - PLAYER_RADIUS;
 
-  reset(): void {
-    this.x = CENTER;
-    this.y = CENTER;
+  /** Vuelve al punto de salida: el centro en solitario, su lugar de la ronda en sala. */
+  reset(x = CENTER, y = CENTER, facing = -Math.PI / 2): void {
+    this.x = x;
+    this.y = y;
     this.vx = 0;
     this.vy = 0;
-    this.facing = -Math.PI / 2;
+    this.facing = facing;
   }
 
   /**
