@@ -18,12 +18,15 @@ import { POSES, POSE_FIRME } from "./poses";
 const VERT = /* glsl */ `
 attribute float part;
 uniform mat4 uParts[${PART_COUNT}];
+uniform vec2 uMarks[${PART_COUNT}];
 varying vec2 vUv;
 varying vec3 vN;
 varying vec3 vEye;
 varying float vY;
+varying vec2 vMark;
 void main() {
   mat4 m = uParts[int(part + 0.5)];
+  vMark = uMarks[int(part + 0.5)];
   vec4 p = m * vec4(position, 1.0);
   vY = p.y;
   vN = mat3(modelMatrix) * (mat3(m) * normal);
@@ -38,25 +41,32 @@ uniform sampler2D uPaint;
 uniform vec3 uTint;
 uniform float uTintLine;
 uniform float uShade;
+uniform vec4 uTry;
 varying vec2 vUv;
 varying vec3 vN;
 varying vec3 vEye;
 varying float vY;
+varying vec2 vMark;
 const vec3 LIGHT = vec3(0.3015, 0.8292, 0.4706);
+const vec3 GLOW = vec3(1.0, 0.62, 0.09);
 void main() {
   vec4 texel = texture2D(uPaint, vUv);
-  vec3 c = texel.rgb;
+  // La parte que se esta por pintar se prueba el color (solo en la pantalla propia: Glow.ts).
+  vec3 c = mix(texel.rgb, uTry.rgb, uTry.a * vMark.x);
   // Al presentarlo (piedra libre, final) el color del jugador sube desde los pies.
   float k = smoothstep(uTintLine, uTintLine - 0.06, vY);
   c = mix(c, uTint, k);
   // Manda desde donde se mira, no solo la luz: con luz fija, el que se escondia contra una
   // pared del lado de la sombra quedaba mas oscuro que ella aunque copiara bien el color.
   vec3 n = normalize(vN);
-  float d = dot(n, normalize(vEye)) * 0.6 + dot(n, LIGHT) * 0.4;
+  float facing = dot(n, normalize(vEye));
+  float d = facing * 0.6 + dot(n, LIGHT) * 0.4;
   float f = 1.0 - smoothstep(-0.3, 0.36, d);
   // Las ranuras de las articulaciones (en el alfa) tampoco se tapan.
   float shade = mix(1.0, 1.0 - uShade, f) * mix(0.86, 1.0, texel.a);
-  gl_FragColor = vec4(c * pow(shade, 2.2), 1.0);
+  c *= pow(shade, 2.2);
+  c = mix(c, GLOW, max(vMark.x * smoothstep(0.66, 0.4, facing), vMark.y));
+  gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }
 `;
@@ -84,6 +94,8 @@ export class Body {
   /** Matriz de cada pieza en el marco del cuerpo (las usan el shader, el pincel y los rayos). */
   readonly mats: THREE.Matrix4[] = Array.from({ length: PART_COUNT }, () => new THREE.Matrix4());
   readonly mesh: THREE.Mesh;
+  /** Resaltado de cada pieza: x, se esta probando el color; y, recien pintada. Lo maneja `Glow`. */
+  readonly marks: THREE.Vector2[] = Array.from({ length: PART_COUNT }, () => new THREE.Vector2());
   private readonly material: THREE.ShaderMaterial;
 
   private poseId = POSE_FIRME;
@@ -94,6 +106,7 @@ export class Body {
   private fromLift: number;
   private stride = 0;
   private gait = 0;
+  private size = 1;
 
   constructor() {
     const base = poseData(POSE_FIRME);
@@ -109,6 +122,8 @@ export class Body {
         uTint: { value: new THREE.Color("#ffffff") },
         uTintLine: { value: -1 },
         uShade: { value: SHADE },
+        uMarks: { value: this.marks },
+        uTry: { value: new THREE.Vector4(1, 1, 1, 0) },
       },
     });
     this.mesh = new THREE.Mesh(mannequin().geometry, this.material);
@@ -122,8 +137,23 @@ export class Body {
     return this.poseId;
   }
 
+  /** Alto de la pose puesta, en el mundo. */
   get height(): number {
-    return poseData(this.poseId).height;
+    return poseData(this.poseId).height * this.size;
+  }
+
+  /**
+   * Tamaño contra un cuerpo entero (los que se esconden son mas chicos). Solo achica el
+   * dibujo: la pintura, las matrices de las piezas y `toLocal` siguen en medidas de
+   * cuerpo entero, asi una pincelada es la misma en cualquier tamaño.
+   */
+  get scale(): number {
+    return this.size;
+  }
+
+  set scale(k: number) {
+    this.size = k;
+    this.group.scale.setScalar(k);
   }
 
   setPose(id: number, instant = false): void {
@@ -140,8 +170,10 @@ export class Body {
     this.group.rotation.y = yaw;
   }
 
-  /** `speed`: metros por segundo (solo camina en Firme). `aim`: brazo del soplete arriba (los que buscan). */
-  update(dt: number, speed: number, aim: number | null = null): void {
+  /** `mps`: metros por segundo (solo camina en Firme). `aim`: brazo del soplete arriba (los que buscan). */
+  update(dt: number, mps: number, aim: number | null = null): void {
+    // Con las piernas mas cortas, la misma velocidad son mas pasos.
+    const speed = mps / this.size;
     const settled = this.blend >= 1 && speed < 0.05 && this.gait < 0.01 && aim === null;
     if (settled) return;
     this.blend = Math.min(1, this.blend + dt * 5);
@@ -186,11 +218,21 @@ export class Body {
     this.material.uniforms.uTintLine.value = progress <= 0 ? -1 : progress * 1.9 - 0.05;
   }
 
+  /** El color que se prueban las piezas marcadas (null: ninguno, solo se les ve el borde). */
+  setTry(hex: string | null): void {
+    const { value } = this.material.uniforms.uTry as { value: THREE.Vector4 };
+    value.w = hex ? 1 : 0;
+    if (!hex) return;
+    _color.set(hex);
+    value.set(_color.r, _color.g, _color.b, 1);
+  }
+
   /** Rayo del mundo contra el cuerpo (triangulos de la malla gruesa). */
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, max = Infinity): BodyHit | null {
     this.group.updateMatrixWorld();
     const { ray } = mannequin();
-    let best = max;
+    // Adentro del cuerpo se mide en sus unidades, no en metros del mundo.
+    let best = max / this.size;
     let part = -1;
     for (let p = 0; p < PART_COUNT; p++) {
       _m.multiplyMatrices(this.group.matrixWorld, this.mats[p]);
@@ -213,15 +255,11 @@ export class Body {
       }
     }
     if (part < 0) return null;
-    return {
-      dist: best,
-      part,
-      point: origin.clone().addScaledVector(dir, best),
-      normal: _bn.clone(),
-    };
+    const dist = best * this.size;
+    return { dist, part, point: origin.clone().addScaledVector(dir, dist), normal: _bn.clone() };
   }
 
-  /** Pasa un punto del mundo al marco del cuerpo. */
+  /** Pasa un punto del mundo al marco del cuerpo (en medidas de cuerpo entero). */
   toLocal(world: THREE.Vector3): THREE.Vector3 {
     this.group.updateMatrixWorld();
     return world.clone().applyMatrix4(_inv.copy(this.group.matrixWorld).invert());
@@ -247,6 +285,7 @@ const _o = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _bn = new THREE.Vector3();
+const _color = new THREE.Color();
 
 function swing(q: THREE.Quaternion, angle: number): void {
   q.multiply(_q.setFromAxisAngle(_x, angle));

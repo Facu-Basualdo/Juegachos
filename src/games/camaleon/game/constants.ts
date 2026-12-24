@@ -17,6 +17,9 @@ export const MAX_DT = 0.05;
 export const SEAT_COLORS = ["#e2433b", "#3f7fe0", "#46b04a", "#f2c230", "#9b59d0", "#f08a2c", "#36c2c9", "#ef6fae"];
 export const seatColor = (seat: number): string => SEAT_COLORS[((seat % 8) + 8) % 8];
 
+/** Los que se esconden miden esto contra el que busca: un metro escaso contra 1.70. */
+export const HIDER_SCALE = 0.6;
+
 // ---- Movimiento (controlador cinematico de paso fijo, como La Feria) ----
 export const PHYSICS_STEP = 1 / 120;
 export const GRAVITY = 17;
@@ -26,26 +29,30 @@ export const TERMINAL_VELOCITY = 14;
 export const COYOTE_TIME = 0.1;
 export const JUMP_BUFFER = 0.12;
 export const STEP_UP = 0.3;
-export const HIDER_SPEED = 3.5;
+export const HIDER_SPEED = 3.1;
 /** Con una pose puesta se corre de a poquito, para acomodarse. */
-export const SHUFFLE_SPEED = 0.95;
+export const SHUFFLE_SPEED = 0.7;
 export const SEEKER_SPEED = 3.3;
 /** Giro en el lugar (Q / E o los botones), rad/s. */
 export const TURN_SPEED = 1.9;
 export const EYE_HEIGHT = 1.5;
 
 // ---- Camaras ----
+// Las distancias de la orbita son para un cuerpo entero: `CameraRig.unit` las lleva al que se mira.
 export const FOV = 62;
 /** En vertical la pantalla es angosta: el FOV vertical se abre para no mirar por un tubo. */
 export const FOV_PORTRAIT = 74;
 export const ORBIT_MIN = 0.75;
 export const ORBIT_MAX = 3.6;
 export const ORBIT_START = 2.3;
+export const ORBIT_PITCH = 0.3;
 export const PITCH_LIMIT = 1.45;
 export const ZOOM_FOV = 32;
 
 // ---- Pintura ----
-/** Radio de cada pincel, en metros sobre el cuerpo. */
+/** Perdon (px) para acertarle con el dedo a una parte del cuerpo. */
+export const ZONE_FORGIVE_PX = 8;
+/** Radio de cada pincel, en metros sobre un cuerpo entero (al chico se le achica con el). */
 export const BRUSHES = [0.022, 0.05, 0.11];
 export const UNDO_STEPS = 14;
 export const RECENT_COLORS = 6;

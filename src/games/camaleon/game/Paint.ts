@@ -44,17 +44,33 @@ export class Paint {
     this.touch();
   }
 
-  /** Una pieza entera (el balde). */
-  fillPart(part: number, hex: string): void {
+  /** Unas piezas enteras, por todos lados. */
+  fillParts(parts: readonly number[], hex: string): void {
     const { start, index } = mannequin().texels;
     const [r, g, b] = parseHex(hex);
-    for (let k = start[part]; k < start[part + 1]; k++) {
-      const i = index[k] * 4;
-      this.data[i] = r;
-      this.data[i + 1] = g;
-      this.data[i + 2] = b;
+    for (const part of parts) {
+      for (let k = start[part]; k < start[part + 1]; k++) {
+        const i = index[k] * 4;
+        this.data[i] = r;
+        this.data[i + 1] = g;
+        this.data[i + 2] = b;
+      }
     }
     this.seal();
+  }
+
+  /** ¿Esas piezas ya son enteras de ese color? */
+  wears(parts: readonly number[], hex: string): boolean {
+    const { start, index } = mannequin().texels;
+    const [r, g, b] = parseHex(hex);
+    const d = this.data;
+    for (const part of parts) {
+      for (let k = start[part]; k < start[part + 1]; k++) {
+        const i = index[k] * 4;
+        if (d[i] !== r || d[i + 1] !== g || d[i + 2] !== b) return false;
+      }
+    }
+    return true;
   }
 
   /**

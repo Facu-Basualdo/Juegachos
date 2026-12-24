@@ -3,12 +3,17 @@ import { pushOut, type Box, type CollisionWorld } from "./Physics";
 
 /** Cuanto por encima del borde de arriba cuenta como "venia de arriba" (aterrizar). */
 const LAND_EPS = 0.06;
+// Todo lo que sigue es para un cuerpo entero: `Walker` lo lleva a su tamaño.
 /** Planta que se apoya: mas chica que el cuerpo, para poder pararse al borde. */
 const FOOT = 0.13;
 const ACCEL = 14;
 const AIR_ACCEL = 5;
 /** Lo que puede quedar metido en algo sin que se note. */
 const FIT_EPS = 0.02;
+/** Mas que esto en un solo paso no es caminar: algo lo empujo. */
+const LEAP = 0.04;
+/** Encajado entre dos muebles por este rato, vuelve a donde estaba parado. */
+const JAM_TIME = 0.25;
 
 /** Con que choca un cuerpo: bolitas (x, y, z, radio en su marco) y alto. */
 export interface Shape {
@@ -32,6 +37,8 @@ export const WALK_SHAPE: Shape = {
  * Con una pose puesta el cuerpo choca con las bolitas de esa POSE, no con un cilindro:
  * acostado entra abajo de la cama y con los brazos abiertos no pasa por una puerta. Las
  * bolitas solo empujan en planta; de la altura se ocupa el apoyo de los pies.
+ *
+ * Las formas se le pasan siempre en medidas de cuerpo entero; `size` las achica.
  */
 export class Walker {
   x = 0;
@@ -45,15 +52,22 @@ export class Walker {
   /** Cayo al piso en este cuadro (para el ruido). */
   landed = false;
 
-  private probes: Float32Array;
-  private height: number;
+  private readonly size: number;
+  /** La forma puesta (en medidas de cuerpo entero) y la misma a este tamaño. */
+  private form!: Shape;
+  private probes!: Float32Array;
+  private height!: number;
+  private readonly sized = new WeakMap<Shape, Shape>();
   private coyote = 0;
   private jumpBuffer = 0;
   private acc = 0;
+  /** El ultimo lugar donde estuvo parado sin tocar nada, y hace cuanto que esta encajado. */
+  private safe = { x: 0, y: 0, z: 0 };
+  private jam = 0;
 
-  constructor(shape: Shape) {
-    this.probes = shape.probes;
-    this.height = shape.height;
+  constructor(shape: Shape, size = 1) {
+    this.size = size;
+    this.setShape(shape);
   }
 
   placeAt(x: number, y: number, z: number, yaw: number): void {
@@ -63,15 +77,27 @@ export class Walker {
     this.yaw = yaw;
     this.vx = this.vy = this.vz = 0;
     this.grounded = true;
+    this.safe = { x, y, z };
+    this.jam = 0;
   }
 
   get shape(): Shape {
-    return { probes: this.probes, height: this.height };
+    return this.form;
   }
 
   setShape(shape: Shape): void {
-    this.probes = shape.probes;
-    this.height = shape.height;
+    this.form = shape;
+    ({ probes: this.probes, height: this.height } = this.resize(shape));
+  }
+
+  /** La forma a este tamaño (se calcula una sola vez por forma). */
+  private resize(shape: Shape): Shape {
+    let s = this.sized.get(shape);
+    if (!s) {
+      s = { probes: shape.probes.map((v) => v * this.size), height: shape.height * this.size };
+      this.sized.set(shape, s);
+    }
+    return s;
   }
 
   get speed(): number {
@@ -86,11 +112,27 @@ export class Walker {
     const near = world.around(this.x, this.z, 2.2);
     while (this.acc >= PHYSICS_STEP) {
       this.acc -= PHYSICS_STEP;
-      this.step(PHYSICS_STEP, wx, wz, near);
+      const from = { x: this.x, z: this.z };
+      const left = this.step(PHYSICS_STEP, wx, wz, near);
+      // Salir de un mueble no puede ser atravesando la pared que tiene atras.
+      const jumped = Math.hypot(this.x - from.x, this.z - from.z) > LEAP && this.crossed(world, from);
+      if (jumped) {
+        this.x = from.x;
+        this.z = from.z;
+        this.vx = this.vz = 0;
+      }
+      if (jumped || left > LEAP) {
+        this.jam += PHYSICS_STEP;
+        if (this.jam > JAM_TIME) this.placeAt(this.safe.x, this.safe.y, this.safe.z, this.yaw);
+      } else {
+        this.jam = 0;
+        if (this.grounded && left <= FIT_EPS) this.safe = { x: this.x, y: this.y, z: this.z };
+      }
     }
   }
 
-  private step(h: number, wx: number, wz: number, boxes: Box[]): void {
+  /** Un paso. Devuelve lo que quedo metido en las cajas. */
+  private step(h: number, wx: number, wz: number, boxes: Box[]): number {
     const k = 1 - Math.exp(-(this.grounded ? ACCEL : AIR_ACCEL) * h);
     this.vx += (wx - this.vx) * k;
     this.vz += (wz - this.vz) * k;
@@ -110,8 +152,9 @@ export class Walker {
     this.z += this.vz * h;
     this.y += this.vy * h;
 
-    // Apoyo: lo mas alto debajo de los pies (un escalon bajo se sube solo).
-    const support = this.support(boxes, was ? feet + STEP_UP : feet + LAND_EPS);
+    // Apoyo: lo mas alto debajo de los pies. Un escalon bajo se sube solo, tambien al caer
+    // de un salto: ahi abajo el cuerpo no choca, y si no pisara el borde caeria adentro.
+    const support = this.support(boxes, feet + STEP_UP * this.size);
     this.grounded = false;
     if (this.vy <= 0 && (this.y <= support || (was && this.y - support < 0.06))) {
       if (this.vy < -3) this.landed = true;
@@ -123,17 +166,19 @@ export class Walker {
     if (this.vy > 0) {
       for (const b of boxes) {
         const bottom = b.y - b.hy;
-        if (feet + this.height <= bottom + LAND_EPS && this.y + this.height > bottom && this.over(b, FOOT)) {
+        if (feet + this.height <= bottom + LAND_EPS && this.y + this.height > bottom && this.over(b)) {
           this.y = bottom - this.height;
           this.vy = 0;
         }
       }
     }
-    this.separate(boxes, 2);
+    const left = this.separate(boxes, 2);
     if (!Number.isFinite(this.x + this.y + this.z) || this.y < -5) this.placeAt(0, 0, 0, this.yaw);
+    return left;
   }
 
-  private over(b: Box, r: number): boolean {
+  private over(b: Box): boolean {
+    const r = FOOT * this.size;
     const dx = this.x - b.x;
     const dz = this.z - b.z;
     return Math.abs(dx * b.cos - dz * b.sin) < b.hx + r && Math.abs(dx * b.sin + dz * b.cos) < b.hz + r;
@@ -143,7 +188,7 @@ export class Walker {
     let best = 0;
     for (const b of boxes) {
       const top = b.y + b.hy;
-      if (top > best && top <= max && this.over(b, FOOT)) best = top;
+      if (top > best && top <= max && this.over(b)) best = top;
     }
     return best;
   }
@@ -163,7 +208,7 @@ export class Walker {
         // Lo que esta por debajo del escalon se sube, no se choca.
         for (const b of boxes) {
           if (b.y + b.hy <= this.y + 0.02) continue;
-          const q = pushOut(b, this.x + ox, y, this.z + oz, p[i + 3]);
+          const q = pushOut(b, this.x + ox, y, this.z + oz, p[i + 3], this.x, this.z);
           if (!q) continue;
           const len = Math.hypot(q.x, q.z);
           if (len < 1e-5) continue;
@@ -198,7 +243,7 @@ export class Walker {
       const left = this.separate(boxes, 24);
       const moved = Math.hypot(this.x - from.x, this.z - from.z);
       const cost = moved + Math.abs(turn) * 0.12;
-      if (left <= FIT_EPS && moved < 1.1 && !this.crossed(world, from) && (!best || cost < best.cost)) {
+      if (left <= FIT_EPS && moved < 1.1 * this.size && !this.pierced(boxes) && !this.crossed(world, from) && (!best || cost < best.cost)) {
         best = { x: this.x, z: this.z, yaw: this.yaw, cost };
       }
       if (best && best.cost < 0.05) break;
@@ -224,15 +269,35 @@ export class Walker {
   ease(shape: Shape, max: number, world: CollisionWorld): void {
     const { x, z } = this;
     const mine = this.probes;
-    this.probes = shape.probes;
+    this.probes = this.resize(shape).probes;
     const left = this.separate(world.around(x, z, 2.2), 8);
     this.probes = mine;
     const dx = this.x - x;
     const dz = this.z - z;
     const d = Math.hypot(dx, dz);
-    const k = left > FIT_EPS || d > 0.2 ? 0 : Math.min(1, max / (d || 1));
+    const k = left > FIT_EPS || d > 0.2 * this.size ? 0 : Math.min(1, max / (d || 1));
     this.x = x + dx * k;
     this.z = z + dz * k;
+  }
+
+  /**
+   * ¿Algo finito lo atraviesa por el medio? `separate` empuja en planta desde los bordes, asi
+   * que el que se para abajo de una mesa le asomaba por la tapa.
+   */
+  private pierced(boxes: Box[]): boolean {
+    const p = this.probes;
+    const c = Math.cos(this.yaw);
+    const s = Math.sin(this.yaw);
+    for (const b of boxes) {
+      if (b.y + b.hy <= this.y + 0.02) continue;
+      for (let i = 0; i < p.length; i += 4) {
+        if (Math.abs(this.y + p[i + 1] - b.y) - b.hy > p[i + 3] * 0.5) continue;
+        const dx = this.x + p[i] * c + p[i + 2] * s - b.x;
+        const dz = this.z - p[i] * s + p[i + 2] * c - b.z;
+        if (Math.abs(dx * b.cos - dz * b.sin) < b.hx && Math.abs(dx * b.sin + dz * b.cos) < b.hz) return true;
+      }
+    }
+    return false;
   }
 
   /** Acomodarse no puede hacer pasar al otro lado de una pared. */
@@ -241,7 +306,7 @@ export class Walker {
     const dz = this.z - from.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.05) return false;
-    const hit = world.raycast(from.x, this.y + 0.25, from.z, dx / d, 0, dz / d, d);
+    const hit = world.raycast(from.x, this.y + 0.25 * this.size, from.z, dx / d, 0, dz / d, d);
     return hit !== null;
   }
 
@@ -250,7 +315,7 @@ export class Walker {
     const from = { x: this.x, z: this.z, yaw: this.yaw };
     this.yaw += delta;
     const boxes = world.around(this.x, this.z, 2.2);
-    if (this.separate(boxes, 12) > FIT_EPS || Math.hypot(this.x - from.x, this.z - from.z) > 0.25) {
+    if (this.separate(boxes, 12) > FIT_EPS || Math.hypot(this.x - from.x, this.z - from.z) > 0.25 * this.size) {
       this.x = from.x;
       this.z = from.z;
       this.yaw = from.yaw;
@@ -259,7 +324,8 @@ export class Walker {
 
   /**
    * Se pega de espaldas a la pared mas cercana (Estampilla, Estrella). `back` es cuanto
-   * sobresale la pose hacia atras. Devuelve si encontro una.
+   * sobresale la pose hacia atras y `reach` hasta donde se busca (metros de verdad).
+   * Devuelve si quedo pegado; si no hay pared o ahi no entra, no se mueve.
    */
   hugWall(back: number, reach: number, world: CollisionWorld): boolean {
     let best: { t: number; nx: number; nz: number } | null = null;
@@ -268,7 +334,7 @@ export class Walker {
       const dx = Math.sin(a);
       const dz = Math.cos(a);
       for (const h of [0.45, 1.1]) {
-        const hit = world.raycast(this.x, this.y + h, this.z, dx, 0, dz, reach);
+        const hit = world.raycast(this.x, this.y + h * this.size, this.z, dx, 0, dz, reach);
         if (!hit || Math.abs(hit.ny) > 0.5) continue;
         // Distancia perpendicular: una pared en diagonal no gana por estar enfrente.
         const t = hit.t * Math.abs(dx * hit.nx + dz * hit.nz);
@@ -276,11 +342,15 @@ export class Walker {
       }
     }
     if (!best) return false;
+    const from = { x: this.x, z: this.z, yaw: this.yaw };
     this.yaw = Math.atan2(best.nx, best.nz);
-    const push = back - 0.012 - best.t;
+    const push = back * this.size - 0.012 - best.t;
     this.x += best.nx * push;
     this.z += best.nz * push;
-    this.separate(world.around(this.x, this.z, 2.2), 8);
-    return true;
+    if (this.separate(world.around(this.x, this.z, 2.2), 12) <= FIT_EPS && !this.crossed(world, from)) return true;
+    this.x = from.x;
+    this.z = from.z;
+    this.yaw = from.yaw;
+    return false;
   }
 }

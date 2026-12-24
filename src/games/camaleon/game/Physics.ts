@@ -121,8 +121,12 @@ export class CollisionWorld {
 /**
  * Cuanto hay que correr en planta una bolita para sacarla de una caja (null si no la
  * toca). Lo que apenas se apoya arriba o abajo no cuenta: se esta parado, no chocando.
+ *
+ * `ax, az` es de donde sale esa parte (el eje del cuerpo). Si en el medio esta la caja, la
+ * bolita vuelve por la cara por la que entro: las paredes son finitas, y un brazo que ya
+ * paso la mitad tiraba del cuerpo entero para el otro lado.
  */
-export function pushOut(b: Box, x: number, y: number, z: number, r: number): { x: number; z: number } | null {
+export function pushOut(b: Box, x: number, y: number, z: number, r: number, ax: number, az: number): { x: number; z: number } | null {
   const dy = Math.abs(y - b.y) - b.hy;
   if (dy >= r) return null;
   const rx = x - b.x;
@@ -136,7 +140,13 @@ export function pushOut(b: Box, x: number, y: number, z: number, r: number): { x
   const reach = dy > 0 ? Math.sqrt(r * r - dy * dy) : r;
   let px = 0;
   let pz = 0;
-  if (ox > 0 && oz > 0) {
+  const sx = (ax - b.x) * b.cos - (az - b.z) * b.sin;
+  const sz = (ax - b.x) * b.sin + (az - b.z) * b.cos;
+  const face = entry(sx, sz, lx, lz, b.hx, b.hz);
+  if (face && dy <= -r * 0.35) {
+    if (face === "x") px = Math.sign(sx) * (b.hx + reach) - lx;
+    else pz = Math.sign(sz) * (b.hz + reach) - lz;
+  } else if (ox > 0 && oz > 0) {
     const d = Math.hypot(ox, oz);
     if (d >= reach) return null;
     const k = (reach - d) / (d || 1);
@@ -155,4 +165,27 @@ export function pushOut(b: Box, x: number, y: number, z: number, r: number): { x
     else pz = (lz >= 0 ? 1 : -1) * (reach - oz);
   }
   return { x: px * b.cos + pz * b.sin, z: -px * b.sin + pz * b.cos };
+}
+
+/** Cara (del eje x o del z) por la que un segmento que arranca afuera entra al rectangulo, o null si no lo cruza. */
+function entry(sx: number, sz: number, x: number, z: number, hx: number, hz: number): "x" | "z" | null {
+  let t0 = 0;
+  let t1 = 1;
+  let face: "x" | "z" | null = null;
+  for (const [axis, from, to, half] of [["x", sx, x, hx], ["z", sz, z, hz]] as const) {
+    const d = to - from;
+    if (Math.abs(d) < 1e-9) {
+      if (Math.abs(from) >= half) return null;
+      continue;
+    }
+    const near = (-Math.sign(d) * half - from) / d;
+    const far = (Math.sign(d) * half - from) / d;
+    if (near > t0) {
+      t0 = near;
+      face = axis;
+    }
+    t1 = Math.min(t1, far);
+    if (t0 >= t1) return null;
+  }
+  return face;
 }

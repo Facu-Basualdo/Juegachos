@@ -119,6 +119,17 @@ const PARTS: PartDef[] = [
 
 export const PART_COUNT = PARTS.length;
 
+/**
+ * Las partes que se pintan de un toque. El cuello va con la cabeza y la panza con la cadera:
+ * sueltos son dos franjas a las que nadie les acierta con el dedo.
+ */
+export const ZONES: readonly (readonly number[])[] = [
+  [PART.head, PART.neck], [PART.chest], [PART.abdomen, PART.pelvis],
+  [PART.armL], [PART.foreL], [PART.handL], [PART.armR], [PART.foreR], [PART.handR],
+  [PART.thighL], [PART.shinL], [PART.footL], [PART.thighR], [PART.shinR], [PART.footR],
+];
+export const ZONE_OF: readonly number[] = PARTS.map((_, p) => ZONES.findIndex((z) => z.includes(p)));
+
 // ---------- Superficie de una pieza ----------
 
 /** Perfil suavizado y reparametrizado por largo: `at(v)` con v en 0..1 de punta a punta. */

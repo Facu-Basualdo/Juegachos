@@ -3,9 +3,26 @@
 const svg = (body: string, extra = ""): string =>
   `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" ${extra}>${body}</svg>`;
 
+/** Lo que se va a pintar, mientras no hay color: en blanco, "Partes" y "Todo" eran el mismo dibujo. */
+const NO_COLOR = "#8d7f73";
+
+/** Maniqui por piezas (cabeza, pecho, brazos, piernas); las de `painted` llevan el color elegido. */
+const doll = (painted: number[]): string => {
+  const pieces = [
+    '<ellipse cx="12" cy="3.8" rx="2.8" ry="3"/>',
+    '<path d="M9.4 7.9h5.2c1.3 0 2 .9 1.8 2l-.8 3.9H8.4l-.8-3.9c-.2-1.1.5-2 1.8-2Z"/>',
+    '<path d="M5.4 8.3 2.6 14.6c-.6 1.6 1.7 2.6 2.5 1l1.6-3.6Z"/><path d="m18.6 8.3 2.8 6.3c.6 1.6-1.7 2.6-2.5 1L17.3 12Z"/>',
+    '<path d="M8.4 15.1h3v6.4c0 1.9-2.8 1.9-2.9 0Z"/><path d="M12.6 15.1h3l-.1 6.4c-.1 1.9-2.9 1.9-2.9 0Z"/>',
+  ];
+  const body = pieces.map((p, i) => `<g style="fill:${painted.includes(i) ? `var(--c,${NO_COLOR})` : "#fffdf6"}">${p}</g>`).join("");
+  return `<svg viewBox="0 0 24 24.6" aria-hidden="true" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round">${body}</svg>`;
+};
+
 export const ICON = {
-  bucket: svg('<path d="M4.5 10.5 12 3.6l7 7.2-7.6 7.4a2 2 0 0 1-2.8 0l-4.2-4.3a2 2 0 0 1 .1-3.4Z"/><path d="M5 12h13" /><path d="M20.2 15.4c1.2 1.7 1.6 2.5 1.6 3.3a1.7 1.7 0 0 1-3.4 0c0-.8.5-1.6 1.8-3.3Z" fill="currentColor" stroke-width="1"/>'),
-  bath: svg('<path d="M5 20V7.5a3.6 3.6 0 0 1 6.9-1.4"/><path d="M8.6 9.4a4.2 4.2 0 0 1 7.8-3.1Z" fill="currentColor"/><path d="M12.4 12.6v1.6M16.2 11v1.6M14.6 16v1.8M18.8 14.6v1.8M10.8 17.6v1.6"/>'),
+  /** Una parte pintada, o el cuerpo entero: el dibujo dice la diferencia entre las dos herramientas. */
+  parts: doll([1]),
+  whole: doll([0, 1, 2, 3]),
+  brush: svg('<path d="M20.4 3.6 12.6 12"/><path d="M11.6 10.7c-2.5-.7-4.8.5-5.5 2.9-.6 2-1.4 3.5-3.3 4.4 3.6 1.9 9 1.3 10.5-2.3.8-1.9 0-4-1.7-5Z" style="fill:var(--c,#fffdf6)"/>'),
   undo: svg('<path d="M8.5 4.5 4 9l4.5 4.5"/><path d="M4.4 9H14a5.5 5.5 0 0 1 0 11H9"/>'),
   turnLeft: svg('<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M17.6 1.8 17.3 6.4 12.8 6"/>', 'style="transform:scaleX(-1)"'),
   turnRight: svg('<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M17.6 1.8 17.3 6.4 12.8 6"/>'),

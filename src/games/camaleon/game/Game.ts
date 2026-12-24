@@ -42,6 +42,8 @@ const LOST_MS = 30_000;
 const FINAL_MS = 3400;
 const MOUSE_ORBIT = 0.0058;
 const TOUCH_ORBIT = 0.0082;
+/** Radio del manchon que deja un tiro en el cuerpo, en metros. */
+const HIT_SPLAT = 0.12;
 /** El chiflido dice por donde viene, no donde esta: error maximo del arco (radianes). */
 const WHISTLE_BLUR = 0.24;
 
@@ -131,7 +133,8 @@ export class Game {
     this.dropper = new Eyedropper(this.renderer, () => this.draw());
     this.input = new InputController(this.renderer.domElement, {
       gesture: () => SoundEffects.unlock(),
-      onBody: (x, y) => this.hider?.onBody(x, y) ?? false,
+      touchBody: (x, y, touch) => this.hider?.touchBody(x, y, touch) ?? null,
+      pressEnd: (commit) => this.hider?.pressEnd(commit),
       strokeStart: (x, y) => this.hider?.strokeStart(x, y),
       strokeMove: (x, y) => this.hider?.painter.move(x, y),
       strokeEnd: (undo) => this.hider?.strokeEnd(undo),
@@ -144,8 +147,8 @@ export class Game {
     });
     this.hud = new Hud(container, {
       pose: (id) => this.painting && this.hider?.setPose(id),
+      tool: (tool) => this.hider?.setTool(tool),
       brush: (i) => this.hider?.setBrush(i),
-      bucket: () => this.hider?.toggleBucket(),
       bath: () => this.hider?.bath(),
       undo: () => this.hider?.undo(),
       color: (hex) => this.hider?.choose(hex),
@@ -158,6 +161,7 @@ export class Game {
     });
     this.kit = { scene: this.scene, rig: this.rig, input: this.input, hud: this.hud, cast: this.cast, fx: this.fx, dropper: this.dropper };
     this.input.stickZone = (x, y) => this.inStickZone(x, y);
+    this.hud.onBand = () => this.layout();
     this.hud.setPoseImages(poseIcons(this.renderer));
 
     this.resize();
@@ -488,7 +492,7 @@ export class Game {
         this.startReveal();
         break;
     }
-    this.layout();
+    this.layout(true);
   }
 
   private showRole(s: CmState): void {
@@ -503,7 +507,7 @@ export class Game {
         tone: "hide",
       });
     } else if (this.role === "seek") {
-      this.hud.showCard({ kicker, title: "Te toca buscar", body: "Mientras se pintan, recorré el lugar vacío y memorizalo.", tone: "seek" });
+      this.hud.showCard({ kicker, title: "Te toca buscar", body: "Mientras se pintan, recorré el lugar vacío y memorizalo. Ojo: son más chicos que vos.", tone: "seek" });
     } else {
       this.hud.showCard({ kicker, title: "Mirás esta tanda", body: "Entrás a jugar en la próxima.", tone: "out" });
     }
@@ -633,7 +637,7 @@ export class Game {
     if (!actor || this.shownFound.has(seat)) return;
     // El manchon del tiro queda pintado en el cuerpo.
     const local = actor.body.toLocal(point);
-    if (actor.body.paint.dab(actor.body.mats, local, local.clone().multiplyScalar(1.2), 0.13, parseHex(seatColor(by)))) actor.body.paint.seal();
+    if (actor.body.paint.dab(actor.body.mats, local, local.clone().multiplyScalar(1.2), HIT_SPLAT / actor.body.scale, parseHex(seatColor(by)))) actor.body.paint.seal();
     this.fx.confetti(point, [actor.color, seatColor(by), "#fbf1d8"]);
     this.uncover(seat, by, false);
   }
@@ -695,10 +699,10 @@ export class Game {
       switch (code) {
         case "Space":
           return this.input.requestJump();
-        case "KeyR":
-          return this.hider.nextBrush();
         case "KeyG":
-          return this.hider.toggleBucket();
+          return this.hider.setTool("parts");
+        case "KeyR":
+          return this.hider.setTool("brush");
         case "KeyB":
           return this.hider.bath();
         case "KeyZ":
@@ -777,6 +781,7 @@ export class Game {
 
   private watch(actor: Actor): void {
     this.watching = actor.seat;
+    this.rig.unit = actor.body.scale;
     this.rig.dist = actor.role === "seek" ? 2.1 : 2.3;
     this.rig.pitch = 0.3;
     this.watchFreeUntil = 0;
@@ -1053,19 +1058,20 @@ export class Game {
     const h = this.container.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.rig.resize(w, h);
-    this.layout();
+    this.layout(true);
   };
 
   /** Corre la imagen al medio de lo que dejan libre los botones y los carteles. */
-  private layout(): void {
+  private layout(fresh = false): void {
+    if (fresh) this.band = { top: 0, bottom: Infinity };
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
-    const flat = h < 520;
+    const flat = h <= 520;
     const tall = w < h;
     let left = 0;
     let up = 0;
     if (this.phase === "intro") up = flat ? 44 : tall ? h * 0.11 : h * 0.1;
-    else if (this.phase !== "over" && this.phase !== "reveal" && this.role === "hide") up = flat ? 17 : tall ? 0 : -18;
+    else if (this.phase !== "over" && this.phase !== "reveal" && this.role === "hide") up = this.intoBand(h);
     else if (this.phase === "reveal") {
       // Con la tabla puesta, el que se salvo queda al costado (o arriba, en el celu parado).
       if (!this.tabled) up = flat ? 18 : h * 0.05;
@@ -1073,6 +1079,26 @@ export class Game {
       else left = Math.min(w * 0.2, 260);
     }
     this.rig.setShift(left, up);
+  }
+
+  /** Lo que los carteles dejaron libre en lo que va de la fase (ver `intoBand`). */
+  private band = { top: 0, bottom: Infinity };
+
+  /**
+   * Cuanto subir la imagen para que el cuerpo entre en la franja libre, lo mas al medio que
+   * se pueda. La ayuda que se va no agranda la franja: si no, el cuerpo subiria y bajaria con
+   * cada cartel, justo cuando se lo esta por tocar.
+   */
+  private intoBand(h: number): number {
+    const free = this.hud.band;
+    const top = (this.band.top = Math.max(this.band.top, free.top));
+    const bottom = (this.band.bottom = Math.min(this.band.bottom, free.bottom));
+    const { up, down } = this.rig.standing;
+    const high = top + up;
+    const low = bottom - down;
+    // Si no entra, lo que sobra se reparte entre la cabeza y los pies.
+    const mid = high > low ? (high + low) / 2 : Math.max(high, Math.min(low, h / 2));
+    return h / 2 - mid;
   }
 }
 
@@ -1083,15 +1109,16 @@ function listed(names: string[]): string {
 
 /** Si un cuerpo tapa la vista: esta a menos de `near` de la camara o, si se da `star`, entre ella y el. */
 function covers(a: Actor, eye: THREE.Vector3, near: number, star: Actor | null): boolean {
+  const { scale } = a.body;
   const dx = a.x - eye.x;
   const dz = a.z - eye.z;
-  if (Math.hypot(dx, dz) < near) return true;
+  if (Math.hypot(dx, dz) < near * scale) return true;
   if (!star) return false;
   const sx = star.x - eye.x;
   const sz = star.z - eye.z;
   const len = Math.hypot(sx, sz) || 1;
   const along = (dx * sx + dz * sz) / len;
-  return along > 0 && along < len - 0.25 && Math.abs(dx * sz - dz * sx) / len < 0.55;
+  return along > 0 && along < len - 0.25 * scale && Math.abs(dx * sz - dz * sx) / len < 0.55 * scale;
 }
 
 const _p = new THREE.Vector3();

@@ -2,6 +2,7 @@ import { RECENT_COLORS } from "./constants";
 import { ICON, MANNEQUIN } from "./icons";
 import { STICK_RANGE, type StickView } from "./InputController";
 import { LOUPE_CELLS, cellHex } from "./Eyedropper";
+import type { Tool } from "./Painter";
 import { POSES } from "./poses";
 
 /**
@@ -15,8 +16,8 @@ export type HudView = "none" | "paint" | "scout" | "seek" | "hide" | "caught" | 
 
 export interface HudEvents {
   pose(id: number): void;
+  tool(tool: Tool): void;
   brush(i: number): void;
-  bucket(): void;
   bath(): void;
   undo(): void;
   color(hex: string): void;
@@ -45,7 +46,15 @@ export interface Hunted {
   found: boolean;
 }
 
+/** El cursor de la compu: copiar (gota), pintar una parte (punto) o el pincel (anillo de su tamaño). */
+export type Cursor = { x: number; y: number; color: string | null } & (
+  | { kind: "copy" | "paint"; word: string }
+  | { kind: "brush"; radius: number }
+);
+
 const LOUPE_SIZE = 132;
+/** Hasta donde baja la barra de la sala (RoomOverlay). */
+const ROOM_STRIP = 36;
 
 export class Hud {
   private readonly root = el("div", "cm");
@@ -62,10 +71,13 @@ export class Hud {
   private tipShown: string | null = null;
   private readonly swatch = button("cm-swatch", "Color elegido");
   private readonly chips: HTMLButtonElement[] = [];
-  private readonly brushes: HTMLButtonElement[] = [];
-  private readonly bucketBtn = tool("cm-tool", ICON.bucket, "Balde: pinta una pieza entera", "G");
-  private readonly bathBtn = tool("cm-tool cm-tool--bath", ICON.bath, "Bañarse: todo el cuerpo", "B");
-  private readonly undoBtn = tool("cm-tool", ICON.undo, "Deshacer", "Z");
+  private readonly tools = el("div", "cm-tools");
+  private readonly modes = el("div", "cm-modes");
+  private readonly partsBtn = tool("cm-tool", ICON.parts, "Partes: pinta entera la parte que toques", "G", "Partes");
+  private readonly brushBtn = tool("cm-tool", ICON.brush, "Pincel: dibujar a mano", "R", "Pincel");
+  private readonly sizes: HTMLButtonElement[] = [];
+  private readonly bathBtn = tool("cm-tool", ICON.whole, "Todo: pinta el cuerpo entero", "B", "Todo");
+  private readonly undoBtn = tool("cm-tool", ICON.undo, "Deshacer", "Z", "Deshacer");
   private readonly readyBtn = button("cm-ready", "Listo");
   private readonly poses: HTMLButtonElement[] = [];
   private readonly poseStrip = el("div", "cm-poses");
@@ -99,6 +111,7 @@ export class Hud {
   private readonly loupeEl = el("div", "cm-loupe");
   private readonly loupeCanvas = document.createElement("canvas");
   private readonly cursorEl = el("div", "cm-cursor");
+  private readonly cursorWord = el("span", "cm-cursor__word");
 
   constructor(container: HTMLElement, on: HudEvents) {
     this.on = on;
@@ -132,7 +145,7 @@ export class Hud {
       this.cardEl,
       this.tableEl,
       this.loupe(),
-      this.cursorEl,
+      this.cursor(),
       this.countdownEl,
       this.overlayEl,
     );
@@ -164,17 +177,21 @@ export class Hud {
       colors.append(chip);
     }
 
-    const tools = el("div", "cm-tools");
+    // Las dos formas de pintar van juntas (se elige una); los tamaños, solo con el pincel.
+    const sizes = el("div", "cm-sizes");
     [7, 12, 19].forEach((d, i) => {
-      const b = tool("cm-tool cm-tool--brush", `<i style="width:${d}px;height:${d}px"></i>`, ["Pincel fino", "Pincel mediano", "Pincel gordo"][i], i === 1 ? "R" : "");
+      const b = button("cm-size", ["Pincel fino", "Pincel mediano", "Pincel gordo"][i]);
+      b.innerHTML = `<i style="width:${d}px;height:${d}px"></i>`;
       press(b, () => this.on.brush(i));
-      this.brushes.push(b);
-      tools.append(b);
+      this.sizes.push(b);
+      sizes.append(b);
     });
-    press(this.bucketBtn, () => this.on.bucket());
+    press(this.partsBtn, () => this.on.tool("parts"));
+    press(this.brushBtn, () => this.on.tool("brush"));
     press(this.bathBtn, () => this.on.bath());
     press(this.undoBtn, () => this.on.undo());
-    tools.append(this.bucketBtn, this.bathBtn, this.undoBtn);
+    this.modes.append(this.partsBtn, this.brushBtn, sizes);
+    this.tools.append(this.modes, this.bathBtn, this.undoBtn);
 
     POSES.forEach((pose, i) => {
       const b = button("cm-pose", pose.name);
@@ -186,7 +203,7 @@ export class Hud {
     });
 
     press(this.readyBtn, () => this.on.ready());
-    panel.append(colors, tools, this.poseStrip, this.readyBtn);
+    panel.append(colors, this.tools, this.poseStrip, this.readyBtn);
     this.setReady(false, 0, 0);
     return panel;
   }
@@ -228,7 +245,29 @@ export class Hud {
     return this.loupeEl;
   }
 
+  private cursor(): HTMLElement {
+    this.cursorEl.append(el("i", "cm-cursor__mark"), this.cursorWord);
+    return this.cursorEl;
+  }
+
   // ---------- Vista ----------
+
+  /** Aparecio, cambio o se fue un cartel: lo que queda libre (`band`) ya no es lo mismo. */
+  onBand: () => void = () => {};
+
+  /** Franja del medio de la pantalla que no tapa ningun cartel, de arriba a abajo. */
+  get band(): { top: number; bottom: number } {
+    const { clientWidth: w, clientHeight: h } = this.root;
+    let top = ROOM_STRIP;
+    let bottom = h;
+    for (const e of [this.plate, this.tipEl, this.poseStrip, this.whistleBtn]) {
+      const r = e.getBoundingClientRect();
+      if (r.height === 0 || r.left > w / 2 || r.right < w / 2) continue;
+      if (r.top + r.bottom < h) top = Math.max(top, r.bottom);
+      else bottom = Math.min(bottom, r.top);
+    }
+    return { top, bottom };
+  }
 
   setView(view: HudView): void {
     if (this.root.dataset.view === view) return;
@@ -240,7 +279,10 @@ export class Hud {
 
   /** `null` esconde la chapa. `left` en ms; `k`, lo que falta de la fase (0..1). */
   setPlate(label: string | null, left = 0, k = 1): void {
-    this.plate.hidden = label === null;
+    if (this.plate.hidden !== (label === null)) {
+      this.plate.hidden = label === null;
+      this.onBand();
+    }
     if (label === null) return;
     const total = Math.max(0, Math.ceil(left / 1000));
     setText(this.plateLabel, label);
@@ -266,9 +308,9 @@ export class Hud {
     if (html === this.tipShown) return;
     this.tipShown = html;
     this.tipEl.hidden = html === null;
-    if (html === null) return;
-    this.tipEl.innerHTML = html;
-    replay(this.tipEl, "is-new");
+    if (html !== null) this.tipEl.innerHTML = html;
+    this.onBand();
+    if (html !== null) replay(this.tipEl, "is-new");
   }
 
   // ---------- Pintarse ----------
@@ -276,6 +318,9 @@ export class Hud {
   setColors(color: string | null, recent: string[]): void {
     this.swatch.classList.toggle("is-empty", color === null);
     this.swatch.style.setProperty("--c", color ?? "transparent");
+    // Los dibujos de las herramientas llevan el color puesto.
+    if (color) this.tools.style.setProperty("--c", color);
+    else this.tools.style.removeProperty("--c");
     this.chips.forEach((chip, i) => {
       const hex = recent[i];
       chip.hidden = !hex;
@@ -285,10 +330,28 @@ export class Hud {
     });
   }
 
-  setTools(brush: number, bucket: boolean, canUndo: boolean): void {
-    this.brushes.forEach((b, i) => b.classList.toggle("is-on", !bucket && i === brush));
-    this.bucketBtn.classList.toggle("is-on", bucket);
+  setTools(tool: Tool, brush: number, canUndo: boolean): void {
+    this.partsBtn.classList.toggle("is-on", tool === "parts");
+    this.brushBtn.classList.toggle("is-on", tool === "brush");
+    this.modes.classList.toggle("has-sizes", tool === "brush");
+    this.sizes.forEach((b, i) => b.classList.toggle("is-on", i === brush));
     this.undoBtn.classList.toggle("is-off", !canUndo);
+  }
+
+  /** El color recien copiado vuela de donde se toco hasta la muestra: asi se ve que quedo en la mano. */
+  flyColor(x: number, y: number, hex: string): void {
+    const box = this.swatch.getBoundingClientRect();
+    const tx = box.left + box.width / 2;
+    const ty = box.top + box.height / 2;
+    const drop = el("i", "cm-fly");
+    drop.style.setProperty("--c", hex);
+    this.root.append(drop);
+    const at = (px: number, py: number, scale: number): Keyframe => ({ transform: `translate(${px}px, ${py}px) scale(${scale})` });
+    const fly = drop.animate([at(x, y, 0.5), at(x + (tx - x) * 0.25, y + (ty - y) * 0.25 - 26, 1.2), at(tx, ty, 0.9)], { duration: 360, easing: "ease-in-out" });
+    fly.onfinish = () => {
+      drop.remove();
+      replay(this.swatch, "is-new");
+    };
   }
 
   setPose(id: number): void {
@@ -323,16 +386,14 @@ export class Hud {
     this.readyBtn.innerHTML = html;
   }
 
-  /** Pincel (con su radio en px) o gotero, siguiendo al mouse. */
-  setCursor(at: { x: number; y: number; radius: number | null; color: string | null; bucket?: boolean } | null): void {
+  setCursor(at: Cursor | null): void {
     this.cursorEl.hidden = at === null;
     if (!at) return;
-    const paint = at.radius !== null;
-    const r = paint ? (at.bucket ? 11 : Math.max(3, at.radius!)) : 13;
-    this.cursorEl.classList.toggle("is-dropper", !paint);
-    this.cursorEl.style.setProperty("--r", `${r.toFixed(1)}px`);
+    this.cursorEl.dataset.kind = at.kind;
+    this.cursorEl.style.setProperty("--d", `${at.kind === "brush" ? Math.max(3, at.radius).toFixed(1) : 13}px`);
     this.cursorEl.style.setProperty("--c", at.color ?? "transparent");
     this.cursorEl.style.transform = `translate(${at.x}px, ${at.y}px)`;
+    setText(this.cursorWord, at.kind === "brush" ? "" : at.word);
   }
 
   /** Lupa del gotero, arriba del dedo. */
@@ -555,9 +616,9 @@ function button(className: string, label: string): HTMLButtonElement {
   return b;
 }
 
-function tool(className: string, icon: string, label: string, key: string): HTMLButtonElement {
+function tool(className: string, icon: string, label: string, key: string, word = ""): HTMLButtonElement {
   const b = button(className, label);
-  b.innerHTML = `${icon}${key ? `<kbd>${key}</kbd>` : ""}`;
+  b.innerHTML = `${icon}${word ? `<span>${word}</span>` : ""}${key ? `<kbd>${key}</kbd>` : ""}`;
   return b;
 }
 

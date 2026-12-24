@@ -108,6 +108,7 @@ body {
 /* ---------- Cartulina y chapa ---------- */
 
 .cm-tool,
+.cm-modes,
 .cm-round,
 .cm-pose,
 .cm-tip,
@@ -273,6 +274,13 @@ body {
   width: 58px;
 }
 
+/* Con el joystick abajo, los que no entran pasan a otra columna. */
+.cm.is-touch .cm-colors {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  max-height: calc(100% - var(--top) - 42px - var(--b) - 214px);
+}
+
 .cm-swatch {
   width: 58px;
   height: 58px;
@@ -303,6 +311,27 @@ body {
   50% { transform: translateY(-3px) rotate(-8deg); }
 }
 
+.cm-swatch.is-new {
+  animation: cm-plop 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes cm-plop {
+  0% { transform: scale(1.28); }
+}
+
+/* El color copiado, volando de donde se toco hasta la muestra. */
+.cm-fly {
+  position: absolute;
+  left: -15px;
+  top: -15px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid var(--paper);
+  background: var(--c);
+  box-shadow: 0 0 0 2.5px var(--ink);
+}
+
 .cm-chip {
   width: 38px;
   height: 38px;
@@ -322,8 +351,18 @@ body {
   position: absolute;
   right: var(--r);
   top: calc(var(--top) + 42px);
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 74px;
+}
+
+/* Las dos formas de pintar, pegadas en una sola chapita: se elige una. */
+.cm-modes {
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  overflow: hidden;
 }
 
 .cm-tool,
@@ -331,11 +370,15 @@ body {
   position: relative;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 48px;
   border: 2.5px solid var(--ink);
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--paper);
+}
+
+.cm-tool {
+  align-content: center;
+  gap: 3px;
+  height: 60px;
 }
 
 .cm-tool svg,
@@ -344,17 +387,61 @@ body {
   height: 27px;
 }
 
-.cm-tool i {
+.cm-tool svg {
+  width: 31px;
+  height: 31px;
+}
+
+.cm-tool span {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cm-tool kbd {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  opacity: 0.55;
+}
+
+.cm-modes .cm-tool,
+.cm-modes .cm-tool:active {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+
+.cm-modes .cm-tool + .cm-tool,
+.cm-sizes {
+  border-top: 2.5px solid var(--ink);
+}
+
+.cm-sizes {
+  display: none;
+  flex-direction: column;
+}
+
+.cm-modes.has-sizes .cm-sizes {
+  display: flex;
+}
+
+.cm-size {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 32px;
+}
+
+.cm-size i {
   display: block;
   border-radius: 50%;
   background: var(--ink);
 }
 
-.cm-tool kbd {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  opacity: 0.55;
+.cm-size.is-on {
+  background: rgba(232, 170, 36, 0.45);
 }
 
 .cm-tool.is-on,
@@ -363,12 +450,44 @@ body {
   background: var(--mustard);
 }
 
-.cm-tool.is-off {
-  opacity: 0.45;
+/* Pantalla baja con el dedo: los tres tamaños no entran como botones. Quedan de muestra y se
+   cambian tocando el pincel de nuevo; el boton se estira para que tocar la muestra tambien sirva. */
+@media (max-height: 676px) and (min-height: 521px) and (min-width: 600px),
+  (max-height: 630px) and (min-height: 521px) and (max-width: 599px),
+  (max-height: 345px) {
+  .cm.is-touch .cm-sizes {
+    flex-direction: row;
+    height: 18px;
+  }
+
+  .cm.is-touch .cm-size {
+    min-height: 0;
+    pointer-events: none;
+  }
+
+  .cm.is-touch .cm-size i {
+    scale: 0.55;
+  }
+
+  .cm.is-touch .cm-modes.has-sizes .cm-tool + .cm-tool::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    width: 100%;
+    height: 20px;
+  }
 }
 
-.cm-tool--bath {
-  background: #cfe6e4;
+/* Y si es mas baja todavia, la columna sube a la esquina, que esta libre. */
+@media (max-height: 596px) and (min-height: 521px) and (min-width: 600px) {
+  .cm.is-touch .cm-tools {
+    top: 14px;
+  }
+}
+
+.cm-tool.is-off {
+  opacity: 0.45;
 }
 
 /* ---------- Pintarse: poses ---------- */
@@ -512,7 +631,7 @@ body {
   left: calc(var(--l) + 18px);
 }
 
-/* ---------- Cursor de pincel / gotero (compu) ---------- */
+/* ---------- Cursor (compu) ---------- */
 
 .cm-cursor {
   position: absolute;
@@ -522,20 +641,21 @@ body {
   height: 0;
 }
 
-.cm-cursor::before {
-  content: "";
+/* Pincel: un anillo de su tamaño. */
+.cm-cursor__mark {
   position: absolute;
-  left: calc(var(--r) * -1);
-  top: calc(var(--r) * -1);
-  width: calc(var(--r) * 2);
-  height: calc(var(--r) * 2);
+  left: calc(var(--d) * -1);
+  top: calc(var(--d) * -1);
+  width: calc(var(--d) * 2);
+  height: calc(var(--d) * 2);
   border-radius: 50%;
   border: 2px solid #ffffff;
   box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px var(--ink);
 }
 
-/* Sobre la escena: una gota con el color que se copiaria, corrida para no taparlo. */
-.cm-cursor.is-dropper::before {
+/* Copiar, sobre la casa: una gota con el color que se llevaria, corrida para no taparlo.
+   Pintar, sobre el cuerpo: la misma gota dada vuelta, con el color que se lleva puesto. */
+.cm-cursor:is([data-kind="copy"], [data-kind="paint"]) .cm-cursor__mark {
   left: 9px;
   top: -35px;
   border-radius: 50% 50% 50% 4px;
@@ -544,7 +664,12 @@ body {
   box-shadow: 0 0 0 2px var(--ink);
 }
 
-.cm-cursor.is-dropper::after {
+.cm-cursor[data-kind="paint"] .cm-cursor__mark {
+  border-color: var(--mustard);
+}
+
+/* La punta: el lugar exacto. */
+.cm-cursor:is([data-kind="copy"], [data-kind="paint"])::after {
   content: "";
   position: absolute;
   left: -3px;
@@ -554,6 +679,28 @@ body {
   border-radius: 50%;
   border: 1.5px solid var(--ink);
   background: #ffffff;
+}
+
+.cm-cursor__word {
+  position: absolute;
+  left: 41px;
+  top: -33px;
+  padding: 3px 8px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cm-cursor[data-kind="paint"] .cm-cursor__word {
+  background: var(--mustard);
+}
+
+.cm-cursor__word:empty {
+  display: none;
 }
 
 /* ---------- Lupa del gotero ---------- */
@@ -688,11 +835,18 @@ body {
 }
 
 .cm-hunted__one svg {
+  flex: none;
   width: 15px;
   height: 23px;
   fill: #ffffff;
   stroke: var(--ink);
   stroke-width: 1.3;
+}
+
+.cm-hunted__one span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cm-hunted__one.is-found {
@@ -1299,10 +1453,17 @@ body {
     font-size: 13px;
   }
 
+  /* Debajo del reloj y no al medio: ahi chocaba con los nombres largos de la lista. */
   .cm-heat {
     top: 90px;
-    left: 50%;
-    transform: translateX(-50%);
+    left: auto;
+    right: var(--r);
+    padding: 5px 15px;
+    font-size: 16px;
+  }
+
+  .cm-hunted__one {
+    max-width: calc(50vw - 24px);
   }
 
   .cm-colors,
@@ -1314,6 +1475,10 @@ body {
   .cm-colors {
     width: 52px;
     gap: 6px;
+  }
+
+  .cm.is-touch .cm-colors {
+    max-height: calc(100% - 90px - var(--b) - 212px);
   }
 
   .cm-swatch {
@@ -1328,11 +1493,22 @@ body {
 
   .cm-tools {
     gap: 7px;
+    width: 62px;
   }
 
   .cm-tool {
-    width: 46px;
-    height: 44px;
+    height: 52px;
+    gap: 2px;
+  }
+
+  .cm-tool svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .cm-tool span {
+    font-size: 10.5px;
+    letter-spacing: -0.02em;
   }
 
   /* Tira que se desliza: los bordes se desvanecen para que se note que sigue. */
@@ -1373,6 +1549,11 @@ body {
     bottom: calc(var(--b) + 148px);
   }
 
+  /* Arriba de las bolitas, que en el celu mas angosto llegan hasta el joystick. */
+  .cm:is([data-view="scout"], [data-view="seek"]) .cm-stick {
+    bottom: calc(var(--b) + 54px);
+  }
+
   .cm-round {
     width: 46px;
     height: 46px;
@@ -1388,6 +1569,49 @@ body {
 
   .cm-table {
     padding: 16px 14px 18px;
+  }
+}
+
+/* Celu parado y bajo (con las barras del navegador): cuatro colores usados, que una segunda
+   columna caia sobre la ayuda. */
+@media (max-width: 599px) and (max-height: 630px) and (orientation: portrait) {
+  .cm-chip:nth-child(n + 6) {
+    display: none;
+  }
+}
+
+/* ---------- Ancho y bajo: notebook chica, tablet acostada ---------- */
+
+/* La chapa a la izquierda, abajo del boton de salir: la ayuda sube y no tapa la cabeza. */
+@media (min-width: 700px) and (min-height: 521px) and (max-height: 700px) {
+  .cm-plate {
+    top: 48px;
+    left: var(--l);
+    transform: none;
+    padding: 7px 16px 10px;
+    font-size: 18px;
+  }
+
+  .cm-plate.is-urgent {
+    animation-name: cm-urgent-side;
+  }
+
+  .cm-tip {
+    top: var(--top);
+  }
+
+  .cm-heat {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .cm-colors,
+  .cm-hunted {
+    top: 100px;
+  }
+
+  .cm.is-touch .cm-colors {
+    max-height: calc(100% - 100px - var(--b) - 214px);
   }
 }
 
@@ -1444,16 +1668,18 @@ body {
     top: 95px;
     flex-flow: column wrap;
     align-content: flex-start;
-    max-height: calc(100vh - 95px - 130px);
+    max-height: calc(100% - 95px - 130px);
     gap: 6px;
   }
 
-  .cm-colors {
+  .cm-colors,
+  .cm.is-touch .cm-colors {
     top: 95px;
     width: auto;
     flex-flow: row wrap;
     justify-content: flex-start;
     max-width: 164px;
+    max-height: none;
     gap: 6px;
   }
 
@@ -1467,15 +1693,53 @@ body {
     height: 34px;
   }
 
+  /* En fila y debajo de la barra de la sala, que con ocho jugadores llega hasta aca. Los
+     tamaños del pincel, abajo de las dos formas de pintar. */
   .cm-tools {
-    top: 12px;
-    grid-template-columns: repeat(3, auto);
+    top: var(--top);
+    flex-direction: row;
+    align-items: flex-start;
     gap: 6px;
+    width: auto;
+  }
+
+  .cm-modes {
+    flex-flow: row wrap;
+    width: 113px;
   }
 
   .cm-tool {
-    width: 46px;
-    height: 42px;
+    width: 58px;
+    height: 48px;
+    gap: 1px;
+  }
+
+  .cm-modes .cm-tool {
+    flex: 1;
+  }
+
+  .cm-modes .cm-tool + .cm-tool {
+    border-top: 0;
+    border-left: 2.5px solid var(--ink);
+  }
+
+  .cm-tool svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .cm-tool span {
+    font-size: 10px;
+    letter-spacing: -0.02em;
+  }
+
+  .cm-sizes {
+    flex: 0 0 100%;
+    flex-direction: row;
+  }
+
+  .cm-size {
+    min-height: 34px;
   }
 
   .cm-poses {
@@ -1613,6 +1877,11 @@ body {
 
 /* Angosto con mouse (ventana chica): las poses no entran en una fila. */
 @media (min-width: 600px) and (max-width: 1080px) and (min-height: 521px) {
+  /* La lista de escondidos queda a la izquierda, a la misma altura. */
+  .cm[data-view="seek"] .cm-tip {
+    max-width: min(440px, calc(100vw - 350px));
+  }
+
   .cm-poses {
     left: var(--l);
     transform: none;
@@ -1636,28 +1905,53 @@ body {
 }
 
 /* El celu mas angosto, acostado (568 x 320): con la sala llena la barra llega hasta el boton de
-   salir y las herramientas. Se corre un poco, ellas bajan y los colores usados van en una fila,
-   que si no quedaba encima del joystick. */
+   salir. Se corre un poco. */
 @media (max-height: 520px) and (max-width: 600px) {
   :root.cm-live .mg-room-strip {
     left: calc(50% + 24px);
   }
 
-  .cm-tools {
-    top: 38px;
-  }
-
   .cm-heat {
     top: 40px;
   }
+}
 
-  .cm-colors {
+/* Acostado y con la barra del navegador a la vista quedan 280 a 340 px de alto: los colores
+   usados van en una sola fila y el joystick se achica, que si no se pisaban. */
+@media (max-height: 345px) {
+  .cm-plate {
+    top: 44px;
+  }
+
+  .cm-colors,
+  .cm.is-touch .cm-colors {
+    top: 84px;
     flex-wrap: nowrap;
     max-width: none;
   }
 
+  .cm-swatch {
+    width: 42px;
+    height: 42px;
+  }
+
+  .cm-chip {
+    width: 32px;
+    height: 32px;
+  }
+
   .cm-chip:nth-child(n + 6) {
     display: none;
+  }
+
+  .cm-stick {
+    width: 80px;
+    height: 80px;
+    bottom: calc(var(--b) + 66px);
+  }
+
+  .cm.is-touch .cm-modes .cm-tool + .cm-tool::after {
+    width: calc(200% + 3px);
   }
 }
 

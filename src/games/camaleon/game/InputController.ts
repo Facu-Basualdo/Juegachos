@@ -4,10 +4,10 @@ import { DRAG_SLOP, LOUPE_HOLD_MS, TAP_MAX_MS } from "./constants";
  * Traduce mouse, dedos y teclado a gestos del juego. Los listeners van sobre el canvas:
  * los botones del HUD quedan arriba y se quedan con sus propios toques.
  *
- * - `paint` (pintarse): un dedo o el boton izquierdo pinta si arranca sobre el cuerpo; en
- *   la escena, un toque copia el color, mantener abre la lupa y arrastrar gira la vista.
- *   Dos dedos o la rueda acercan. El boton derecho gira siempre, aunque arranque sobre
- *   el cuerpo.
+ * - `paint` (pintarse): en la escena, un toque copia el color, mantener abre la lupa y
+ *   arrastrar gira la vista. Sobre el cuerpo depende de la herramienta: con las partes, un
+ *   toque pinta la que se toca (al soltar) y arrastrar tambien gira; con el pincel, arrastrar
+ *   dibuja. Dos dedos o la rueda acercan. El boton derecho gira siempre.
  * - `watch` (escondido o mirando): arrastrar gira, pellizcar acerca.
  * - `seek` (buscar): primera persona. En compu un clic captura el mouse y despues tira;
  *   el derecho acerca. En el celu, joystick a la izquierda, arrastrar mira y un toque
@@ -16,8 +16,13 @@ import { DRAG_SLOP, LOUPE_HOLD_MS, TAP_MAX_MS } from "./constants";
 export type InputMode = "off" | "paint" | "watch" | "seek";
 
 export interface InputEvents {
-  /** Ese punto de la pantalla, ¿cae sobre el cuerpo propio? */
-  onBody(x: number, y: number): boolean;
+  /**
+   * Que es un gesto que arranca en ese punto: una pincelada, el toque a una parte del cuerpo,
+   * o null si ahi no esta el cuerpo.
+   */
+  touchBody(x: number, y: number, touch: boolean): "stroke" | "press" | null;
+  /** Solto la parte del cuerpo que estaba apretando. `commit` false: era otro gesto. */
+  pressEnd(commit: boolean): void;
   strokeStart(x: number, y: number): void;
   strokeMove(x: number, y: number): void;
   /** `undo`: era el primer dedo de un pellizco, no una pincelada. */
@@ -41,7 +46,7 @@ export interface StickView {
   y: number;
 }
 
-type FingerKind = "pending" | "stroke" | "orbit" | "loupe" | "look" | "dead";
+type FingerKind = "pending" | "stroke" | "press" | "orbit" | "loupe" | "look" | "dead";
 
 interface Finger {
   id: number;
@@ -61,6 +66,8 @@ export const STICK_RANGE = 46;
 const STICK_DEAD = 6;
 /** Un segundo dedo que cae antes de esto convierte la pincelada en pellizco. */
 const PINCH_MS = 200;
+/** Apretando una parte del cuerpo, el dedo puede temblar hasta esto sin que sea un arrastre (px). */
+const PRESS_SLOP = 12;
 
 export class InputController {
   /** Donde esta el mouse, para el cursor de pincel / gotero (null con el dedo). */
@@ -224,7 +231,7 @@ export class InputController {
     if (!touch) {
       if (this.fingers.size > 0) return;
       this.canvas.setPointerCapture(e.pointerId);
-      const kind = e.button !== 0 ? "orbit" : this.first(x, y);
+      const kind = e.button !== 0 ? "orbit" : this.first(x, y, touch);
       this.fingers.set(e.pointerId, finger(e, touch, kind));
       if (kind === "stroke") this.on.strokeStart(x, y);
       return;
@@ -239,10 +246,10 @@ export class InputController {
       this.fingers.set(e.pointerId, finger(e, touch, "dead"));
       return;
     }
-    const f = finger(e, touch, this.first(x, y));
+    const f = finger(e, touch, this.first(x, y, touch));
     this.fingers.set(e.pointerId, f);
     if (f.kind === "stroke") this.on.strokeStart(x, y);
-    else if (this.mode === "paint") {
+    else if (this.mode === "paint" && f.kind === "pending") {
       this.clearHold();
       this.holdTimer = window.setTimeout(() => {
         if (f.kind !== "pending") return;
@@ -253,13 +260,14 @@ export class InputController {
   };
 
   /** Que es el gesto segun donde arranca. */
-  private first(x: number, y: number): FingerKind {
-    return this.mode === "paint" && this.on.onBody(x, y) ? "stroke" : "pending";
+  private first(x: number, y: number, touch: boolean): FingerKind {
+    return (this.mode === "paint" && this.on.touchBody(x, y, touch)) || "pending";
   }
 
   private startPinch(a: Finger, b: Finger): void {
     this.clearHold();
     if (a.kind === "stroke") this.on.strokeEnd(performance.now() - a.t0 < PINCH_MS);
+    else if (a.kind === "press") this.on.pressEnd(false);
     else if (a.kind === "loupe") this.on.loupe(a.x, a.y, "cancel");
     a.kind = "dead";
     this.fingers.set(b.id, b);
@@ -285,7 +293,8 @@ export class InputController {
     const dy = e.clientY - f.y;
     f.x = e.clientX;
     f.y = e.clientY;
-    if (!f.moved && Math.hypot(f.x - f.x0, f.y - f.y0) > DRAG_SLOP) f.moved = true;
+    const slop = f.kind === "press" && f.touch ? PRESS_SLOP : DRAG_SLOP;
+    if (!f.moved && Math.hypot(f.x - f.x0, f.y - f.y0) > slop) f.moved = true;
 
     if (this.pinch && (e.pointerId === this.pinch.a || e.pointerId === this.pinch.b)) {
       this.movePinch();
@@ -299,8 +308,10 @@ export class InputController {
       case "loupe":
         this.on.loupe(f.x, f.y, "move");
         break;
+      case "press":
       case "pending":
         if (!f.moved) break;
+        if (f.kind === "press") this.on.pressEnd(false);
         this.clearHold();
         f.kind = "orbit";
         this.on.look(f.x - f.x0, f.y - f.y0, f.touch);
@@ -360,6 +371,9 @@ export class InputController {
     switch (f.kind) {
       case "stroke":
         this.on.strokeEnd(false);
+        break;
+      case "press":
+        this.on.pressEnd(!cancelled);
         break;
       case "loupe":
         this.on.loupe(f.x, f.y, cancelled ? "cancel" : "pick");

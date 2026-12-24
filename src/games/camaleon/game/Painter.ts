@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Body } from "./Body";
 import type { CameraRig } from "./CameraRig";
 import { BRUSHES, PAINT_SEND_MS, RECENT_COLORS } from "./constants";
+import { ZONES, ZONE_OF } from "./Mannequin";
 import { parseHex } from "./Paint";
 import { SoundEffects } from "./SoundEffects";
 import type { World } from "./World";
@@ -10,13 +11,17 @@ import type { World } from "./World";
 const SPACING = 0.32;
 const MAX_STAMPS = 60;
 const SOUND_MS = 85;
+const RANGE = 12;
 
-/** La mano que pinta: color, pincel, trazos, balde, baño, deshacer y envio. */
+/** Partes: se pinta entera la que se toca. Pincel: se dibuja a mano. */
+export type Tool = "parts" | "brush";
+
+/** La mano que pinta: color, herramienta, trazos, partes enteras, deshacer y envio. */
 export class Painter {
   /** Color elegido, o null si todavia no copio ninguno. */
   color: string | null = null;
+  tool: Tool = "parts";
   brush = 1;
-  bucket = false;
   readonly recent: string[] = [];
 
   private body: Body;
@@ -36,7 +41,7 @@ export class Painter {
   startTurn(body: Body): void {
     this.body = body;
     this.color = null;
-    this.bucket = false;
+    this.tool = "parts";
     this.recent.length = 0;
     this.last = null;
     this.stroking = this.dirty = false;
@@ -53,35 +58,58 @@ export class Painter {
     if (this.recent.length > RECENT_COLORS) this.recent.pop();
   }
 
-  /** ¿Ese punto toca el cuerpo, y no algo que esta adelante? */
-  touches(x: number, y: number, world: World): boolean {
-    this.rig.ray(x, y, _o, _d);
-    const hit = this.body.raycast(_o, _d, 12);
-    if (!hit) return false;
-    const wall = world.raycast(_o, _d, hit.dist);
-    return !wall;
+  // ---------- Partes ----------
+
+  /**
+   * La parte del cuerpo que se ve en ese punto, o null si ahi esta la casa. `slack`: pixeles
+   * de perdon alrededor, porque un brazo es mas fino que el dedo que lo toca.
+   */
+  zoneAt(x: number, y: number, world: World, slack = 0): number | null {
+    let part = this.partAt(x, y, world);
+    for (let i = 0; part === null && slack > 0 && i < 16; i++) {
+      const r = i < 8 ? slack / 2 : slack;
+      const a = (i / 8) * Math.PI * 2;
+      part = this.partAt(x + Math.cos(a) * r, y + Math.sin(a) * r, world);
+    }
+    return part === null ? null : ZONE_OF[part];
   }
+
+  private partAt(x: number, y: number, world: World): number | null {
+    this.rig.ray(x, y, _o, _d);
+    const hit = this.body.raycast(_o, _d, RANGE);
+    // Puede haber algo adelante.
+    return hit && !world.raycast(_o, _d, hit.dist) ? hit.part : null;
+  }
+
+  /** Pinta entera una parte. Devuelve false si no hay color todavia. */
+  fillZone(zone: number): boolean {
+    if (!this.color) return false;
+    const { paint } = this.body;
+    SoundEffects.playSplash(false);
+    // Repetir el mismo color no gasta un paso de "deshacer".
+    if (paint.wears(ZONES[zone], this.color)) return true;
+    paint.snapshot();
+    paint.fillParts(ZONES[zone], this.color);
+    return true;
+  }
+
+  // ---------- Pincel ----------
 
   /** Radio del pincel en pixeles si ese punto cae sobre el cuerpo. */
   cursor(x: number, y: number): number | null {
     this.rig.ray(x, y, _o, _d);
-    const hit = this.body.raycast(_o, _d, 12);
-    return hit ? BRUSHES[this.brush] * this.rig.pixelsPerMeter(hit.dist + this.rig.camera.near) : null;
+    const hit = this.body.raycast(_o, _d, RANGE);
+    return hit ? this.pixels(hit.dist + this.rig.camera.near) : null;
+  }
+
+  private pixels(dist: number): number {
+    return BRUSHES[this.brush] * this.body.scale * this.rig.pixelsPerMeter(dist);
   }
 
   /** Devuelve false si no hay color todavia. */
   start(x: number, y: number): boolean {
     if (!this.color) return false;
     this.body.paint.snapshot();
-    if (this.bucket) {
-      this.rig.ray(x, y, _o, _d);
-      const hit = this.body.raycast(_o, _d, 12);
-      if (hit) {
-        this.body.paint.fillPart(hit.part, this.color);
-        SoundEffects.playSplash(false);
-      }
-      return true;
-    }
     this.stroking = true;
     this.last = { x, y };
     this.stamp(x, y);
@@ -94,8 +122,8 @@ export class Painter {
     const dy = y - this.last.y;
     const d = Math.hypot(dx, dy);
     this.rig.ray(x, y, _o, _d);
-    const near = this.body.raycast(_o, _d, 12)?.dist ?? 1.5;
-    const step = Math.max(1.5, BRUSHES[this.brush] * this.rig.pixelsPerMeter(near) * SPACING);
+    const near = this.body.raycast(_o, _d, RANGE)?.dist ?? 1.5 * this.body.scale;
+    const step = Math.max(1.5, this.pixels(near) * SPACING);
     const n = Math.min(MAX_STAMPS, Math.floor(d / step));
     if (n === 0) return;
     for (let i = 1; i <= n; i++) this.stamp(this.last.x + (dx * i) / n, this.last.y + (dy * i) / n);
@@ -112,7 +140,7 @@ export class Painter {
 
   private stamp(x: number, y: number): void {
     this.rig.ray(x, y, _o, _d);
-    const hit = this.body.raycast(_o, _d, 12);
+    const hit = this.body.raycast(_o, _d, RANGE);
     if (!hit) return;
     const center = this.body.toLocal(hit.point);
     const eye = this.body.toLocal(_o);
@@ -124,6 +152,8 @@ export class Painter {
       SoundEffects.playBrush(this.brush);
     }
   }
+
+  // ---------- Todo y deshacer ----------
 
   /** Todo el cuerpo del color elegido. */
   bath(): boolean {
@@ -139,6 +169,8 @@ export class Painter {
     SoundEffects.playUndo();
     return true;
   }
+
+  // ---------- Subir y mandar ----------
 
   /** Una subida a la placa por cuadro, por muchas pinceladas que haya. */
   flush(): void {

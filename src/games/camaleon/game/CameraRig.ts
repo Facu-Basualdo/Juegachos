@@ -1,16 +1,23 @@
 import * as THREE from "three";
 import type { Body } from "./Body";
 import { poseData } from "./Body";
-import { FOV, FOV_PORTRAIT, ORBIT_MAX, ORBIT_MIN, ORBIT_START, PITCH_LIMIT, ZOOM_FOV } from "./constants";
+import { FOV, FOV_PORTRAIT, ORBIT_MAX, ORBIT_MIN, ORBIT_PITCH, ORBIT_START, PITCH_LIMIT, ZOOM_FOV } from "./constants";
 import type { World } from "./World";
 
 const NEAR = 0.05;
 /** A menos de esto de lo que mira, la camara ya no se acerca mas: corta lo que tapa. */
 const CLOSEST = 1.15;
 const WALL_GAP = 0.12;
+/** Donde quedan la cabeza y los pies del que esta parado, desde lo que mira la camara (metros de cuerpo entero). */
+const HEAD = 0.97;
+const FEET = -0.78;
+/** A que distancia termina quedando: casi siempre hay algo que la adelanta un poco. */
+const ORBIT_USUAL = 2.2;
 /** Aire que la camara deja a los costados: un mueble pegado al lente tapa media pantalla. */
 const SIDE_GAP = 0.24;
 const AERIAL_FOV = 40;
+/** En la presentacion se mira de un poco mas lejos: hay que ver donde estaba, no solo a el. */
+const FRAME_FAR = 3.2;
 /** Un mueble a menos de esto del lente tapa; y por donde se prueba la imagen, de -1 a 1. */
 const IN_FRONT = 1.4;
 const ACROSS = [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9];
@@ -26,7 +33,13 @@ export class CameraRig {
   /** Giro (rotation.y) y, en la orbita, altura de la camara sobre lo que mira. */
   yaw = 0;
   pitch = 0.28;
+  /** Distancia de la orbita, como si se mirara un cuerpo entero. */
   dist = ORBIT_START;
+  /**
+   * Tamaño de lo que se mira: achica todas las distancias de la orbita. El que se esconde
+   * ocupa en su pantalla lo mismo que ocuparia uno entero, y la casa le queda grande.
+   */
+  unit = 1;
 
   private shown = ORBIT_START;
   private readonly focus = new THREE.Vector3();
@@ -82,6 +95,16 @@ export class CameraRig {
     dir.set(nx, ny, 0.5).unproject(this.camera).sub(origin).normalize();
   }
 
+  /**
+   * Pixeles que ocupa un cuerpo parado hacia arriba y hacia abajo del centro, desde donde
+   * arranca la orbita. Se mira desde arriba: la cabeza esta mas cerca que los pies.
+   */
+  get standing(): { up: number; down: number } {
+    const px = this.h / (2 * Math.tan((this.baseFov * Math.PI) / 360));
+    const reach = (y: number): number => (px * y * Math.cos(ORBIT_PITCH)) / (ORBIT_USUAL - y * Math.sin(ORBIT_PITCH));
+    return { up: reach(HEAD), down: -reach(FEET) };
+  }
+
   /** Pixeles de pantalla que ocupa un metro a esa distancia. */
   pixelsPerMeter(dist: number): number {
     return this.h / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * Math.max(0.05, dist));
@@ -111,15 +134,17 @@ export class CameraRig {
     const dx = Math.sin(this.yaw) * cp;
     const dy = Math.sin(this.pitch);
     const dz = Math.cos(this.yaw) * cp;
-    let want = this.dist;
+    const { unit } = this;
+    const closest = CLOSEST * unit;
+    let want = this.dist * unit;
     // El piso y el techo no son cajas: la camara se frena antes.
-    if (dy < -0.01) want = Math.min(want, Math.max(0.3, (this.focus.y - 0.07) / -dy));
-    if (dy > 0.01) want = Math.min(want, Math.max(0.6, (world.map.height - 0.08 - this.focus.y) / dy));
+    if (dy < -0.01) want = Math.min(want, Math.max(0.3 * unit, (this.focus.y - 0.07) / -dy));
+    if (dy > 0.01) want = Math.min(want, Math.max(0.6 * unit, (world.map.height - 0.08 - this.focus.y) / dy));
     const hit = world.collision.raycast(this.focus.x, this.focus.y, this.focus.z, dx, dy, dz, want + WALL_GAP);
-    if (hit) want = Math.max(hit.t - WALL_GAP, Math.min(want, CLOSEST));
+    if (hit) want = Math.max(hit.t - WALL_GAP, Math.min(want, closest));
     // Acercarse es ya (nunca del otro lado de una pared); alejarse y esquivar, suave.
     if (want < this.shown) this.shown = want;
-    const calm = Math.max(Math.min(want, CLOSEST), this.beside(want, dx, dy, dz, world));
+    const calm = Math.max(Math.min(want, closest), this.beside(want, dx, dy, dz, world));
     this.shown = dt === 0 ? calm : this.shown + (calm - this.shown) * (1 - Math.exp(-7 * dt));
     this.camera.near = hit && this.shown > hit.t - 0.05 ? Math.max(NEAR, this.shown - hit.t + 0.03) : NEAR;
     this.lens(this.baseFov, dt);
@@ -136,7 +161,9 @@ export class CameraRig {
     const cp = Math.cos(this.pitch);
     const sp = Math.sin(this.pitch);
     let best = want;
-    for (const [side, up] of SIDES) {
+    for (const [sx, sy] of SIDES) {
+      const side = sx * this.unit;
+      const up = sy * this.unit;
       const x = dx * want + rx * side - Math.sin(this.yaw) * sp * up;
       const y = dy * want + cp * up;
       const z = dz * want + rz * side - Math.cos(this.yaw) * sp * up;
@@ -150,7 +177,7 @@ export class CameraRig {
   /** Salta a mirar otra cosa, sin recorrer el camino. */
   jumpTo(target: THREE.Vector3): void {
     this.focus.copy(target);
-    this.shown = this.dist;
+    this.shown = this.dist * this.unit;
   }
 
   /** Que parte de la imagen (0 a 1) taparia un mueble que esta mas cerca del lente que el cuerpo. */
@@ -173,7 +200,7 @@ export class CameraRig {
         const dy = cp * b - sp;
         const dz = -sy * a - cy * sp * b - cy * cp;
         const len = Math.hypot(dx, dy, dz);
-        if (world.collision.raycast(x, y, z, dx / len, dy / len, dz / len, IN_FRONT)) hits++;
+        if (world.collision.raycast(x, y, z, dx / len, dy / len, dz / len, IN_FRONT * this.unit)) hits++;
       }
     }
     return hits / (ACROSS.length * UP.length);
@@ -189,8 +216,8 @@ export class CameraRig {
     for (let i = 0; i < 17; i++) {
       const turn = ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 8;
       this.yaw = yaw + turn;
-      const free = this.beside(this.dist, Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp, world);
-      const score = free - this.covered(free, world) * 2 - Math.abs(turn) * 0.22;
+      const free = this.beside(this.dist * this.unit, Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp, world);
+      const score = free / this.unit - this.covered(free, world) * 2 - Math.abs(turn) * 0.22;
       if (score <= best) continue;
       best = score;
       pick = this.yaw;
@@ -243,19 +270,20 @@ export class CameraRig {
   frame(body: Body, world: World): void {
     const target = bodyCenter(body, _c);
     const face = body.group.rotation.y;
+    const unit = (this.unit = body.scale);
     let best = -Infinity;
     for (let i = 0; i < 20; i++) {
       const yaw = (i / 20) * Math.PI * 2;
       for (const pitch of [0.12, 0.45, 0.95]) {
         const cp = Math.cos(pitch);
-        const hit = world.collision.raycast(target.x, target.y, target.z, Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp, 2.8);
-        const free = Math.min(hit ? hit.t : 2.8, (world.map.height - 0.1 - target.y) / Math.sin(pitch));
-        const score = Math.min(2.5, free) + Math.cos(yaw - face) * 0.35 - Math.abs(pitch - 0.3) * 0.5;
+        const hit = world.collision.raycast(target.x, target.y, target.z, Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp, FRAME_FAR * unit);
+        const free = Math.min(hit ? hit.t : FRAME_FAR * unit, (world.map.height - 0.1 - target.y) / Math.sin(pitch)) / unit;
+        const score = Math.min(FRAME_FAR - 0.3, free) + Math.cos(yaw - face) * 0.35 - Math.abs(pitch - 0.3) * 0.5;
         if (score <= best) continue;
         best = score;
         this.yaw = yaw;
         this.pitch = pitch;
-        this.dist = Math.max(1.3, Math.min(2.4, free - WALL_GAP));
+        this.dist = Math.max(1.3, Math.min(FRAME_FAR - 0.4, free - WALL_GAP / unit));
       }
     }
     this.jumpTo(target);
@@ -286,7 +314,7 @@ export function bodyCenter(body: Body, out: THREE.Vector3): THREE.Vector3 {
     c = lo.add(hi).multiplyScalar(0.5);
     centers.set(body.pose, c);
   }
-  return out.copy(c).applyAxisAngle(_up, body.group.rotation.y).add(body.group.position);
+  return out.copy(c).multiplyScalar(body.scale).applyAxisAngle(_up, body.group.rotation.y).add(body.group.position);
 }
 
 const _p = new THREE.Vector3();

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Body, type BodyHit } from "./Body";
 import type { CmRole } from "./CamaleonProtocol";
-import { REMOTE_EASE, seatColor } from "./constants";
+import { HIDER_SCALE, REMOTE_EASE, seatColor } from "./constants";
 import { PART } from "./Mannequin";
 import { POSE_FIRME } from "./poses";
 import { blobShadow, gun, nameTag, paperHat } from "./Utileria";
@@ -71,6 +71,7 @@ export class Actor {
     this.tinting = false;
     this.speed = this.walked = 0;
     this.pitch = this.tpitch = 0;
+    this.body.scale = role === "hide" ? HIDER_SCALE : 1;
     this.body.setTint(this.color, 0);
     this.body.paint.reset();
     if (role === "seek") this.body.paint.fill(this.color);
