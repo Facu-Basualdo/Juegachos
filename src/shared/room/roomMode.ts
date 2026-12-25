@@ -727,6 +727,16 @@ class RoomModeController implements RoomMode, RoomHub {
       return;
     }
 
+    // Ya se vio el tablero final y la sala arranco de nuevo: esta pagina es de la partida
+    // anterior aunque todo coincida (la revancha vuelve a ser la ronda 1, y en una sala de
+    // un solo juego tambien el juego). Sin recargar se quedaba esperando a los demas con el
+    // puntaje viejo y la ronda no cerraba nunca. Si se esta votando el primer juego todavia
+    // no hay pagina a la que ir: se vota en el lobby.
+    if (this.finalShown) {
+      this.navigate(room.current_game ? roomGameUrl(room.current_game, this.code) : lobbyUrl);
+      return;
+    }
+
     // Otra ronda u otro juego: esta pagina ya no es la vigente.
     if (room.current_round !== this.myRound || room.current_game !== this.gameId) {
       void this.leaveForCurrentRound();
@@ -996,6 +1006,10 @@ class RoomModeController implements RoomMode, RoomHub {
   ): Promise<void> {
     // Un espectador no puntua nunca (no esta registrado en la sala), y la isla no juega.
     if (this.spectator || this.hub) return;
+    // Con el tablero final a la vista ya no hay nada que reportar. El que volvio tarde (un
+    // celu bloqueado a mitad de la partida) todavia puede tener su juego corriendo atras, y
+    // ese puntaje viejo caeria en la ronda 1 de la revancha.
+    if (this.finalShown) return;
     // Red de seguridad contra la partida largada antes de tiempo: si MI ronda
     // todavia no arranco (la sala esta en su briefing, o ni siquiera se leyo el
     // estado), el puntaje no vale y se descarta. Sin latchear `reported`, asi

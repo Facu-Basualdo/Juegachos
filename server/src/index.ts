@@ -21,6 +21,7 @@ import { registerLaserShow } from "./games/lasershow.js";
 import { registerPool } from "./games/pool.js";
 import { registerLobby } from "./games/lobby.js";
 import { registerViborita } from "./games/viborita.js";
+import { registerCamaleon } from "./games/camaleon.js";
 import { VIBORITA_CONFIG } from "./games/viborita-config.js";
 import { impostorWordCount } from "./words-impostor.js";
 
@@ -106,6 +107,7 @@ registerLaCuerda(io);
 registerLaserShow(io);
 registerPool(io);
 registerLobby(io);
+registerCamaleon(io);
 const viboritaStats = registerViborita(io);
 
 httpServer.listen(PORT, () => {
