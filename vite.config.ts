@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Connect, type Plugin } from "vite";
 import { resolve } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
 import { seoPlugin } from "./scripts/seo/plugin";
@@ -18,6 +18,22 @@ function vercelAnalytics(): Plugin {
     apply: "build",
     transformIndexHtml: (html) => html.replace("</head>", `    ${VERCEL_ANALYTICS}
   </head>`),
+  };
+}
+
+// `/reportes` -> `/reportes/`. Sin la barra, Vite sirve la landing en vez de la pagina;
+// Vercel lo resuelve solo, asi que esto es para `npm run dev` y `npm run preview`.
+function trailingSlash(): Plugin {
+  const redirect: Connect.NextHandleFunction = (req, res, next) => {
+    const [path, query] = (req.url ?? "").split("?");
+    if (!/^(\/[\w-]+)+$/.test(path) || !existsSync(resolve(root, `.${path}`, "index.html"))) return next();
+    res.writeHead(302, { Location: `${path}/${query ? `?${query}` : ""}` });
+    res.end();
+  };
+  return {
+    name: "trailing-slash",
+    configureServer: (server) => void server.middlewares.use(redirect),
+    configurePreviewServer: (server) => void server.middlewares.use(redirect),
   };
 }
 
@@ -58,7 +74,7 @@ function collectHtmlEntries(): Record<string, string> {
 export default defineConfig({
   // SEO / GEO: head de cada juego, texto para bots, sitemap, robots y llms.txt
   // (scripts/seo/plugin.ts, todo generado desde los meta.ts).
-  plugins: [seoPlugin(root), vercelAnalytics()],
+  plugins: [seoPlugin(root), vercelAnalytics(), trailingSlash()],
   build: {
     rollupOptions: {
       input: collectHtmlEntries(),
