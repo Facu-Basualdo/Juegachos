@@ -8,15 +8,17 @@ A 30-second typing sprint. Words stream in from a pool of common Spanish words (
 
 - `main.ts` — entry point, mounts the `Game` instance to `#app`.
 - `game/Game.ts` — state machine, keyboard handling, the 30s delta-time timer, live stats, WPM/accuracy scoring, and best-score persistence in localStorage.
-- `game/Hud.ts` — DOM manager: HUD stat bar (time / PPM / precision), the word stream with per-character feedback and a blinking caret, the start/game-over overlays, the countdown, and the leaderboard panel.
-- `game/SoundEffects.ts` — synthesized Web Audio effects (no assets): countdown tick, a soft click per correct keystroke, a bright blip on a completed word, a low buzz on a mistyped character, and a rising flourish on finish.
+- `game/TypedSheet.ts` — the sheet of paper: words placed on fixed lines and turned from pencil to ink as they are typed. `render(words, currentIndex, typed)` is synchronous and idempotent and only touches the letters that changed.
+- `game/Machine.ts` — the typewriter: platen, type-ball carrier, drum counters (time / PPM / precision) and the drawn keyboard. Purely reactive, never in the input path.
+- `game/Hud.ts` — puts the scene together and owns the overlay layer of the sheet (start screen and final report), the countdown and the leaderboard panel. `data-view` on `.scene` (`start` / `countdown` / `play` / `end`) decides which layer shows and how far down the machine sits.
+- `game/SoundEffects.ts` — synthesized Web Audio effects (no assets): countdown tick, a mechanical clack per correct keystroke, a dull thud on a mistyped one, a bar click on space / backspace, a quiet bell on a perfect word, two bells and the paper leaving the platen on finish.
 - `game/constants.ts` — tuning: sprint duration (30s), storage key, how many words to render ahead (`VISIBLE_WORDS`), countdown steps, and the `WORD_POOL`.
-- `style.css` — dark glassmorphic styling; monospace word stream (JetBrains Mono) with correct/incorrect/extra character colors and an animated caret.
+- `style.css` — the scene, per `DESIGN.md` ("Mecano 30"). Every machine measure is in `--u` (1px with the whole machine at 1280x800); the text size is `--fs`, with a floor of 22px.
 
 ## How it works
 
 1. **Countdown**: Enter starts the mandatory 3 / 2 / 1 / YA countdown, then play begins.
-2. **Typing**: The stream renders the current word (with live per-character feedback) plus upcoming context. Letters append to the current buffer; `Backspace` deletes; `Space` submits the word and advances. The word list grows on the fly (`ensureWordsAhead`) so it never runs out.
+2. **Typing**: The sheet shows the current word (highlighted, with live per-character feedback), what was already typed above it and two lines ahead. Letters append to the current buffer; `Backspace` deletes; `Space` submits the word and advances. The word list grows on the fly (`ensureWordsAhead`) so it never runs out.
 3. **Scoring**: On each submitted word, matched characters are counted. Net WPM = correct characters / 5 / minutes (a completed word contributes its space too); accuracy = correct characters / total keystrokes. When the 30s expire the final WPM is computed, compared with the personal best, stored, and submitted to the global ranking.
 
 ## State machine (`Game.ts`)
@@ -33,6 +35,17 @@ A 30-second typing sprint. Words stream in from a pool of common Spanish words (
 - **Only single-character keys type** (`e.key.length === 1`); modifier combos (Ctrl/Meta/Alt) are ignored so shortcuts still work.
 - **Live WPM needs ~1s of elapsed time** before it reads non-zero (avoids a divide-by-zero / absurd spike at the very start).
 - **Default scoring (`direction: "higher"`)**, so `meta.ts` omits `export const scoring` per the root convention. `endGame()` submits the WPM via `hud.showRanking("mecano", wpm)`.
+
+- **The sheet does not move sideways; the type ball does.** That is why it is a type-ball machine and not a typebar one: a page that shifts on every key is hard to read. Lines are fixed (they depend only on the target words and the width), the current line always sits three lines above the platen, and the page scrolls one line when the current word changes line.
+- **Letters are painted in the same keydown.** `handleTypingKey` updates the state, renders, and only then plays the sound and calls `hud.strike`. The `strike` animation starts from full ink (a bit bigger, settling in 90ms), never from transparent. Key and ball gestures use `element.animate`, so a new stroke simply overrides the previous one; nothing waits for them.
+- **No layout reads while typing.** Positions are `column * charWidth`; the width is measured only by the `ResizeObserver`, which rebuilds the sheet from `history` if the window changes mid-run.
+- **Extra letters are drawn above the line** (`.extra`, max 16 plus a count) instead of pushing the rest of the text, and point inwards near the right margin. Letters skipped with an early space get a red dot.
+- **A letter's state never depends on colour alone**: wrong = red + thick underline, skipped = thin + dot, extra = raised.
+- **The counters are on the machine front**, below the text, so nothing competes with the shared "menu" button at the top left. Below 820px the badge goes away and the report becomes one column.
+
+### Verifying the input path
+
+Two checks were used in the visual rework and are worth repeating after touching `Game.ts` or `TypedSheet.ts`: (1) old and new `Game.ts` run side by side in node with a stubbed `Hud` and the same seeded `Math.random` and keys (400 runs, up to 4 keys per frame: identical scores, stats and render calls); (2) real typing in Chrome at 15 keys/s and in gapless bursts, with a second `keydown` listener rebuilding the expected letters and comparing them with the DOM right after each event (435 and 1617 keys, 0 mismatches, 0.3 ms median per key, 4.1 ms worst).
 
 ## Room mode (multiplayer)
 

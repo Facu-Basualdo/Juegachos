@@ -1,155 +1,139 @@
-import { BEST_KEY_PREFIX } from "./constants";
+import { BoardView, type CellHandler } from "./BoardView";
+import { measure, paintText } from "./brush";
+import { BEST_KEY_PREFIX, DEFAULT_GRID_SIZE, GRID_SIZES, REVEAL_MS } from "./constants";
+import { paintPanel } from "./panelArt";
+import { Patio } from "./patio";
+import { letterTile } from "./tileArt";
 import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+/** Chapa esmaltada del HUD: rótulo chico y valor grande. */
+function plate(className: string, label: string): { root: HTMLDivElement; value: HTMLSpanElement } {
+  const root = el("div", `plate ${className}`);
+  const value = el("span", "plate__value");
+  root.append(el("span", "plate__label", label), value);
+  return { root, value };
+}
 
 export class Hud {
   private readonly container: HTMLElement;
   private readonly leaderboard = new LeaderboardPanel();
-  
-  // Elements
-  private hudBar!: HTMLDivElement;
-  private movesIndicator!: HTMLDivElement;
-  private timeIndicator!: HTMLDivElement;
-  private sizeIndicator!: HTMLDivElement;
-  
-  private boardContainer!: HTMLDivElement;
-  
-  private overlayEl!: HTMLDivElement;
-  private titleEl!: HTMLDivElement;
-  private subtitleEl!: HTMLDivElement;
-  private statsLineEl!: HTMLDivElement;
-  private ratingEl!: HTMLDivElement;
-  private sizeSelectorContainer!: HTMLDivElement;
-  private bestScoresEl!: HTMLDivElement;
-  private hintEl!: HTMLDivElement;
-  
-  private countdownEl!: HTMLDivElement;
-  
-  // State variables for UI
-  private tileElements: Map<number, HTMLDivElement> = new Map();
-  
-  private currentGridSize = 4;
+  private readonly board: BoardView;
+
+  private readonly hudBar = el("div", "hud-bar hidden");
+  private readonly movesPlate = plate("hud-bar__moves", "Movimientos");
+  private readonly sizePlate = plate("hud-bar__size", "Panel");
+  private readonly timePlate = plate("hud-bar__time", "Tiempo");
+
+  private readonly overlayEl = el("div", "overlay");
+  private readonly slotEl = el("div", "overlay__panel");
+  private readonly titleEl = el("h1", "overlay__title");
+  private readonly subtitleEl = el("p", "overlay__subtitle");
+  private readonly statsLineEl = el("div", "overlay__score");
+  private readonly ratingEl = el("div", "overlay__rating");
+  private readonly sizeSelectorContainer = el("div", "overlay__size-selector");
+  private readonly bestScoresEl = el("div", "overlay__bests");
+  private readonly hintEl = el("div", "overlay__hint");
+
+  private readonly countdownEl = el("div", "countdown");
+  private readonly countdownCanvas = el("canvas", "countdown__brush");
+  private readonly countdownText = el("span", "sr-only");
+
+  private currentGridSize = DEFAULT_GRID_SIZE;
   private currentSizeCallback?: (size: number) => void;
+  private revealTimer = 0;
+  private shownMoves = "";
+  private shownTime = "";
 
   constructor(container: HTMLElement) {
     this.container = container;
-    this.buildMarkup();
-  }
+    new Patio(container);
 
-  private buildMarkup(): void {
-    // 1. Top HUD Bar
-    this.hudBar = document.createElement("div");
-    this.hudBar.className = "hud-bar hidden";
+    this.hudBar.append(this.movesPlate.root, this.sizePlate.root, this.timePlate.root);
+    const wrapper = el("div", "board-wrapper");
+    this.board = new BoardView(wrapper);
 
-    this.movesIndicator = document.createElement("div");
-    this.movesIndicator.className = "hud-bar__moves";
-    this.movesIndicator.textContent = "MOVIMIENTOS: 0";
-
-    this.sizeIndicator = document.createElement("div");
-    this.sizeIndicator.className = "hud-bar__size";
-    this.sizeIndicator.textContent = "TABLERO: 4x4";
-
-    this.timeIndicator = document.createElement("div");
-    this.timeIndicator.className = "hud-bar__time";
-    this.timeIndicator.textContent = "TIEMPO: 00:00";
-
-    this.hudBar.append(this.movesIndicator, this.sizeIndicator, this.timeIndicator);
-
-    // 2. Puzzle Board wrapper & container
-    const boardWrapper = document.createElement("div");
-    boardWrapper.className = "board-wrapper";
-    
-    this.boardContainer = document.createElement("div");
-    this.boardContainer.className = "puzzle-board";
-    boardWrapper.append(this.boardContainer);
-
-    // 3. Overlays
-    this.overlayEl = document.createElement("div");
-    this.overlayEl.className = "overlay";
-
-    this.titleEl = document.createElement("div");
-    this.titleEl.className = "overlay__title";
-
-    this.subtitleEl = document.createElement("div");
-    this.subtitleEl.className = "overlay__subtitle";
-
-    this.statsLineEl = document.createElement("div");
-    this.statsLineEl.className = "overlay__score";
-
-    this.ratingEl = document.createElement("div");
-    this.ratingEl.className = "overlay__rating";
-
-    this.sizeSelectorContainer = document.createElement("div");
-    this.sizeSelectorContainer.className = "overlay__size-selector";
-    
-    this.bestScoresEl = document.createElement("div");
-    this.bestScoresEl.className = "overlay__bests";
-
-    this.hintEl = document.createElement("div");
-    this.hintEl.className = "overlay__hint";
-
-    this.overlayEl.append(
+    const content = el("div", "overlay__content");
+    content.append(
       this.titleEl,
       this.subtitleEl,
       this.statsLineEl,
       this.ratingEl,
       this.sizeSelectorContainer,
       this.bestScoresEl,
-      this.hintEl
+      this.hintEl,
     );
-    this.leaderboard.mount(this.overlayEl);
+    this.leaderboard.mount(content);
     // Como se juega con iconos (el howTo del meta.ts): solo en la pantalla de inicio.
     new HowToPanel("sliding-puzzle").follow(this.leaderboard);
     this.leaderboard.clear();
+    this.overlayEl.append(this.slotEl, content);
 
-    // 4. Countdown Screen
-    this.countdownEl = document.createElement("div");
-    this.countdownEl.className = "countdown";
-
-    // Append all elements to parent container
-    this.container.append(this.hudBar, boardWrapper, this.overlayEl, this.countdownEl);
+    this.countdownCanvas.setAttribute("aria-hidden", "true");
+    this.countdownEl.append(this.countdownCanvas, this.countdownText);
+    this.container.append(this.hudBar, wrapper, this.overlayEl, this.countdownEl);
   }
 
   showStart(onSelectSize: (size: number) => void): void {
     this.currentSizeCallback = onSelectSize;
-    this.overlayEl.classList.remove("hidden");
+    this.overlayEl.classList.remove("hidden", "overlay--victory");
     this.hudBar.classList.add("hidden");
-    this.boardContainer.classList.add("hidden");
-    
-    this.titleEl.textContent = "NUMERIX";
-    this.subtitleEl.textContent = "Ordena los numeros deslizando filas o columnas.";
-    
+    this.board.show(false);
+
+    this.titleEl.replaceChildren(...[..."NUMERIX"].map((ch, i) => letterTile(ch, 128, i)));
+    this.titleEl.setAttribute("aria-label", "Numerix");
+    this.subtitleEl.textContent = "Ordená los números y el panel vuelve a cerrar su dibujo.";
     this.statsLineEl.style.display = "none";
     this.ratingEl.style.display = "none";
-    
-    // Create Grid Size selector buttons
-    this.sizeSelectorContainer.innerHTML = "";
+
     this.sizeSelectorContainer.style.display = "flex";
-    
-    const sizes = [3, 4, 5];
-    sizes.forEach(size => {
-      const btn = document.createElement("button");
-      btn.className = `size-btn ${size === this.currentGridSize ? "active" : ""}`;
-      btn.textContent = `${size}x${size}`;
-      btn.addEventListener("click", () => {
-        this.currentGridSize = size;
-        
-        // Update active class on buttons
-        const buttons = this.sizeSelectorContainer.querySelectorAll(".size-btn");
-        buttons.forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        
-        this.updateBestScoreDisplay(size);
-        this.currentSizeCallback?.(size);
-      });
-      this.sizeSelectorContainer.append(btn);
-    });
+    this.sizeSelectorContainer.replaceChildren(...GRID_SIZES.map((size) => this.sizeButton(size)));
 
     this.updateBestScoreDisplay(this.currentGridSize);
-
-    this.hintEl.textContent = "tocá la pantalla o presioná ENTER para comenzar";
-
+    this.hintEl.textContent = "Tocá la pantalla o presioná ENTER para comenzar";
     this.leaderboard.clear();
+  }
+
+  /** Opción de tamaño: el panel terminado en miniatura, con sus juntas. */
+  private sizeButton(size: number): HTMLButtonElement {
+    const btn = el("button", "size-btn");
+    btn.type = "button";
+    const thumb = paintPanel(size, 184);
+    const ctx = thumb.getContext("2d")!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.strokeStyle = "#8d8371";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 1; i < size; i++) {
+      const p = (i * thumb.width) / size;
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, thumb.height);
+      ctx.moveTo(0, p);
+      ctx.lineTo(thumb.width, p);
+    }
+    ctx.stroke();
+    thumb.className = "size-btn__thumb";
+    btn.append(thumb, el("span", "size-btn__label", `${size}x${size}`));
+    const active = size === this.currentGridSize;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+    btn.addEventListener("click", () => {
+      this.currentGridSize = size;
+      for (const b of this.sizeSelectorContainer.querySelectorAll(".size-btn")) {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-pressed", String(b === btn));
+      }
+      this.updateBestScoreDisplay(size);
+      this.currentSizeCallback?.(size);
+    });
+    return btn;
   }
 
   /** Muestra el ranking global (menos movimientos = mejor) por tamano de tablero. */
@@ -158,144 +142,73 @@ export class Hud {
   }
 
   private updateBestScoreDisplay(size: number): void {
-    const bestMovesStr = localStorage.getItem(`${BEST_KEY_PREFIX}${size}_moves`);
-    const bestTimeStr = localStorage.getItem(`${BEST_KEY_PREFIX}${size}_time`);
-
-    if (bestMovesStr && bestTimeStr) {
-      const moves = parseInt(bestMovesStr, 10);
-      const seconds = parseFloat(bestTimeStr);
-      this.bestScoresEl.innerHTML = `MEJOR RECORD (${size}x${size}):<br>${moves} movimientos en ${this.formatTime(seconds)}`;
-      this.bestScoresEl.style.display = "block";
-    } else {
-      this.bestScoresEl.innerHTML = `SIN RECORD AUN (${size}x${size})`;
-      this.bestScoresEl.style.display = "block";
-    }
+    const moves = localStorage.getItem(`${BEST_KEY_PREFIX}${size}_moves`);
+    const time = localStorage.getItem(`${BEST_KEY_PREFIX}${size}_time`);
+    this.bestScoresEl.style.display = "block";
+    this.bestScoresEl.textContent =
+      moves && time
+        ? `Tu récord en ${size}x${size}: ${parseInt(moves, 10)} movimientos, ${this.formatTime(parseFloat(time))}`
+        : `Todavía no tenés récord en ${size}x${size}`;
   }
 
   showCountdown(text: string | null): void {
     if (text === null) {
       this.countdownEl.classList.remove("is-shown");
-      this.countdownEl.textContent = "";
+      this.countdownText.textContent = "";
       return;
     }
-    
-    if (this.countdownEl.textContent === text) return;
-    this.countdownEl.textContent = text;
+    if (this.countdownText.textContent === text) return;
+    this.countdownText.textContent = text;
+    this.paintCountdown(text);
     this.countdownEl.classList.remove("is-shown");
     // Force DOM reflow to restart animation
     void this.countdownEl.offsetWidth;
     this.countdownEl.classList.add("is-shown");
   }
 
+  private paintCountdown(text: string): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const h = Math.min(window.innerWidth * 0.42, window.innerHeight * 0.34, 260);
+    const pad = h * 0.3;
+    const w = measure(text, h) + pad * 2;
+    const c = this.countdownCanvas;
+    c.width = Math.round(w * dpr);
+    c.height = Math.round((h + pad * 2) * dpr);
+    c.style.width = `${w}px`;
+    c.style.height = `${h + pad * 2}px`;
+    const ctx = c.getContext("2d")!;
+    ctx.scale(dpr, dpr);
+    paintText(ctx, text, w / 2, h / 2 + pad, h, { weight: 0.105, halo: h * 0.05 });
+  }
+
   hideOverlay(): void {
+    window.clearTimeout(this.revealTimer);
     this.overlayEl.classList.add("hidden");
-    this.boardContainer.classList.remove("hidden");
+    this.board.undock();
+    this.board.show(true);
     this.hudBar.classList.remove("hidden");
   }
 
-  setupBoard(size: number, onTileClick: (row: number, col: number) => void): void {
-    this.boardContainer.innerHTML = "";
-    this.boardContainer.style.setProperty("--grid-size", size.toString());
-    this.tileElements.clear();
-
-    // Create background hint grids first
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        const bgCell = document.createElement("div");
-        bgCell.className = "board-bg-cell";
-        bgCell.style.setProperty("--x", c.toString());
-        bgCell.style.setProperty("--y", r.toString());
-        
-        // Show correct target number as faint background guide
-        const targetVal = r * size + c + 1;
-        if (targetVal < size * size) {
-          bgCell.textContent = targetVal.toString();
-        } else {
-          bgCell.textContent = ""; // Empty space
-        }
-        
-        this.boardContainer.append(bgCell);
-      }
-    }
-
-    // Create moving tile elements (1 to size*size - 1)
-    const totalTiles = size * size - 1;
-    for (let i = 1; i <= totalTiles; i++) {
-      const tile = document.createElement("div");
-      tile.className = "puzzle-tile";
-      
-      const inner = document.createElement("div");
-      inner.className = "puzzle-tile-inner";
-      inner.textContent = i.toString();
-      
-      tile.append(inner);
-      
-      // Keep reference to position update
-      this.tileElements.set(i, tile);
-      this.boardContainer.append(tile);
-    }
-
-    // Set up click handlers on the board container (using event delegation to identify clicked row/col)
-    // We bind mouse and touch events
-    const handleInteraction = (clientX: number, clientY: number) => {
-      const rect = this.boardContainer.getBoundingClientRect();
-      const relativeX = clientX - rect.left;
-      const relativeY = clientY - rect.top;
-
-      if (relativeX >= 0 && relativeX <= rect.width && relativeY >= 0 && relativeY <= rect.height) {
-        const col = Math.floor((relativeX / rect.width) * size);
-        const row = Math.floor((relativeY / rect.height) * size);
-        if (row >= 0 && row < size && col >= 0 && col < size) {
-          onTileClick(row, col);
-        }
-      }
-    };
-
-    this.boardContainer.addEventListener("mousedown", (e) => {
-      if (e.button === 0) { // Left click
-        handleInteraction(e.clientX, e.clientY);
-      }
-    });
-
-    this.boardContainer.addEventListener("touchstart", (e) => {
-      if (e.touches.length > 0) {
-        handleInteraction(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    }, { passive: true });
-
-    this.sizeIndicator.textContent = `TABLERO: ${size}x${size}`;
+  setupBoard(size: number, onTileClick: CellHandler): void {
+    this.board.setup(size, onTileClick);
+    this.sizePlate.value.textContent = `${size}x${size}`;
     this.updateStats(0, 0);
   }
 
-  renderBoard(grid: number[][], size: number): void {
-    // Position tiles based on grid array
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        const val = grid[r][c];
-        if (val !== 0) {
-          const tile = this.tileElements.get(val);
-          if (tile) {
-            tile.style.setProperty("--x", c.toString());
-            tile.style.setProperty("--y", r.toString());
-            
-            // Check if tile is in its correct solved position
-            const correctRow = Math.floor((val - 1) / size);
-            const correctCol = (val - 1) % size;
-            
-            if (r === correctRow && c === correctCol) {
-              tile.classList.add("is-correct");
-            } else {
-              tile.classList.remove("is-correct");
-            }
-          }
-        }
-      }
-    }
+  renderBoard(grid: number[][]): { moved: number; seated: boolean } {
+    return this.board.render(grid);
+  }
+
+  rejectTile(row: number, col: number): void {
+    this.board.reject(row, col);
   }
 
   updateStats(moves: number, timeSeconds: number): void {
-    this.movesIndicator.textContent = `MOVIMIENTOS: ${moves}`;
-    this.timeIndicator.textContent = `TIEMPO: ${this.formatTime(timeSeconds)}`;
+    const m = String(moves);
+    const t = this.formatTime(timeSeconds);
+    // Se llama en cada cuadro: el DOM se toca solo si cambió lo que se lee.
+    if (m !== this.shownMoves) this.movesPlate.value.textContent = this.shownMoves = m;
+    if (t !== this.shownTime) this.timePlate.value.textContent = this.shownTime = t;
   }
 
   showVictory(
@@ -305,33 +218,38 @@ export class Hud {
     isNewBestTime: boolean,
     bestMoves: number,
     bestTime: number,
-    size: number
+    size: number,
   ): void {
-    this.overlayEl.classList.remove("hidden");
-    this.hudBar.classList.add("hidden");
-    this.boardContainer.classList.add("hidden");
+    this.titleEl.textContent = isNewBestMoves || isNewBestTime ? "¡Nuevo récord!" : "¡Panel completo!";
+    this.titleEl.removeAttribute("aria-label");
+    this.subtitleEl.textContent = `Resolviste el rompecabezas de ${size}x${size}.`;
 
-    const recordTitle = isNewBestMoves || isNewBestTime;
-    this.titleEl.textContent = recordTitle ? "¡NUEVO RECORD!" : "VICTORIA";
-    this.subtitleEl.textContent = `¡Has resuelto el rompecabezas de ${size}x${size}!`;
+    this.statsLineEl.style.display = "";
+    const time = plate("", "Tiempo");
+    time.value.textContent = this.formatTime(timeSeconds);
+    const count = plate("", "Movimientos");
+    count.value.textContent = String(moves);
+    this.statsLineEl.replaceChildren(time.root, count.root);
 
-    this.statsLineEl.style.display = "block";
-    this.statsLineEl.innerHTML = `Movimientos: ${moves}<br>Tiempo: ${this.formatTime(timeSeconds)}`;
+    this.ratingEl.style.display = "";
+    this.ratingEl.textContent = this.getRatingLabel(moves, size);
 
-    // Get rating based on moves
-    const rating = this.getRatingLabel(moves, size);
-    this.ratingEl.style.display = "inline-block";
-    this.ratingEl.textContent = rating;
-    this.ratingEl.className = `overlay__rating rating-${this.getRatingClass(moves, size)}`;
-
-    // Size Selector should be hidden
     this.sizeSelectorContainer.style.display = "none";
-
-    // Best scores line
     this.bestScoresEl.style.display = "block";
-    this.bestScoresEl.innerHTML = `MEJOR RECORD (${size}x${size}):<br>${bestMoves} movimientos en ${this.formatTime(bestTime)}`;
+    this.bestScoresEl.textContent = `Tu récord en ${size}x${size}: ${bestMoves} movimientos, ${this.formatTime(bestTime)}`;
+    this.hintEl.textContent = "Tocá la pantalla o presioná ENTER para volver a jugar";
 
-    this.hintEl.textContent = "tocá la pantalla o presioná ENTER para volver a jugar";
+    // Primero se ve el panel cerrar su dibujo; los resultados llegan después. No
+    // bloquea nada: ENTER en el medio arranca otra partida y cancela el pase.
+    this.board.complete();
+    window.clearTimeout(this.revealTimer);
+    this.revealTimer = window.setTimeout(() => {
+      this.hudBar.classList.add("hidden");
+      this.overlayEl.classList.remove("hidden");
+      this.overlayEl.classList.add("overlay--victory");
+      this.overlayEl.scrollTop = 0;
+      this.board.dock(this.slotEl);
+    }, REVEAL_MS);
   }
 
   private formatTime(totalSeconds: number): string {
@@ -347,13 +265,5 @@ export class Hud {
     if (moves < 80 * scale) return "Maestro del Orden";
     if (moves < 150 * scale) return "Veloz";
     return "Paciente";
-  }
-
-  private getRatingClass(moves: number, size: number): string {
-    const scale = (size * size) / 16;
-    if (moves < 40 * scale) return "divine";
-    if (moves < 80 * scale) return "ultra";
-    if (moves < 150 * scale) return "fast";
-    return "average";
   }
 }

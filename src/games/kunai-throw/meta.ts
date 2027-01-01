@@ -3,7 +3,7 @@ import type { GameEntry } from "../../games";
 export const meta: GameEntry = {
   id: "kunai-throw",
   title: "Kunai Strike",
-  description: "Arroja kunais y clávalos en el tronco que gira sin que un kunai golpee a otro.",
+  description: "Clavá todos los kunais en el tronco que gira, a la luz de la luna, sin que uno le pegue a otro.",
   path: "/games/kunai-throw/",
   controls: "Espacio, clic o toque para arrojar el kunai.",
   howTo: {

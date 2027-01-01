@@ -1,7 +1,7 @@
 export const BEST_KEY = "mg:shell-game:best";
 export const TOTAL_LIVES = 1;
 
-export const COUNTDOWN_LABELS = ["3", "2", "1", "YA!"];
+export const COUNTDOWN_LABELS = ["3", "2", "1", "YA"];
 export const COUNTDOWN_STEP = 0.5; // seconds per tick
 export const MAX_DT = 0.1; // clamp delta-time to avoid jumps on tab switch
 

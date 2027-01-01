@@ -1,15 +1,19 @@
-# Sliding Puzzle
+# Numerix (sliding-puzzle)
 
-A premium neon-themed sliding block puzzle game. The player must sort numbers from 1 to N-1 (leaving the bottom-right cell blank) in a grid. The game allows sliding entire rows or columns towards the empty space with a single tap or click.
+Sliding block puzzle drawn as a hand-painted tile panel on a patio wall (art direction in `DESIGN.md`). The player sorts numbers from 1 to N-1 (leaving the bottom-right cell blank); a single tap slides the whole row or column segment towards the empty cell. When the board is solved the missing tile drops in, the numbers fade and the panel shows one continuous drawing.
 
 ## Module Layout
 
 - `main.ts` - Entry point, mounts the `Game` instance to `#app`.
-- `game/Game.ts` - Implements the puzzle board logic, solvable random-walk scramble, keyboard controls (WASD / Arrows), slide animations, score logic, and state transitions.
-- `game/Hud.ts` - DOM manager. Handles starts screen overlays, grid size options (3x3, 4x4, 5x5), countdown sequences, active statistics (moves, timer), tile positioning, correct-state styling updates, and victory overlays.
-- `game/constants.ts` - Game configurations (grid sizes, local storage keys, countdown configurations).
-- `game/SoundEffects.ts` - Synthesizes audio effects programmatically using the Web Audio API.
-- `style.css` - Custom styles for absolute tile placement using CSS 3D transforms, neon borders, and glowing interactive elements.
+- `game/Game.ts` - Puzzle logic, solvable random-walk scramble, keyboard controls (WASD / Arrows), score and state transitions. No drawing.
+- `game/Hud.ts` - Start screen (title tiles, size selector with the finished panel as thumbnail), HUD plates, countdown brush digits, results screen. Owns the `BoardView` and the `Patio`.
+- `game/BoardView.ts` - The panel: wooden frame, mortar bed and tiles. Maps pointers to cells, moves tiles, and plays the knock / shake / last-piece / dock animations.
+- `game/panelArt.ts` - `paintPanel(n, px)`: the whole drawing (border, corner flowers, compass medallion). Each tile keeps its crop.
+- `game/tileArt.ts` - Layers of a tile: art crop, number, sprig; plus the title letter tiles.
+- `game/brush.ts` - Brush glyphs (digits and the few letters needed), as strokes stamped with a flat nib. Not a font: **a new label in the countdown or the title needs its glyph here**.
+- `game/patio.ts` - Background (wall, tile dado, clay floor, vine shadow), frame wood and mortar textures.
+- `game/SoundEffects.ts` - Web Audio: scrape + ceramic clack, blocked tap, victory.
+- `game/constants.ts` - Sizes, storage keys, countdown, animation timings and the cobalt palette.
 
 ## How it works
 
@@ -36,21 +40,30 @@ The game moves through the following states:
 
 ## Non-Obvious Decisions
 
-**GPU-Accelerated Slide Animations**
-Instead of destroying and rebuilding the board DOM on each move (which breaks transition animations), we instantiate the DOM elements once and position them absolutely. We use custom CSS variables `--x` and `--y` with 3D translations (`transform: translate3d(calc(var(--x) * 100%), calc(var(--y) * 100%), 0)`) and smooth ease-out curves. This triggers hardware-accelerated rendering and guarantees smooth sliding animations.
+**Input never waits for the animation**
+The grid changes first and the DOM catches up. Pointers are mapped to a cell of the *board*, not to a tile element, so tapping where a tile is still arriving works. Tiles are created once per run and move by changing `--x` / `--y` (CSS transition on `transform`); the little recoil on arrival (`BoardView.knock`) is a separate Web Animation on the inner element, so both can run together. `setup()` only repaints textures at the start of a run.
 
-**Correct Position Indication**
-When a tile is at its solved grid coordinate, it receives an `is-correct` class, which changes its border and text color to a neon cyan glow. This guides the player during complex runs.
+**One `pointerdown` listener, and it stops propagation**
+The board used to add `mousedown` + `touchstart` again on every run. Now there is a single `pointerdown`, and `onTileClick` returns `true` when the run took the tap so `BoardView` stops it: otherwise the winning tap would bubble up to the container (already in `victory`) and start a new countdown. For the same reason the container ignores taps for `RETRY_TAP_GUARD_MS` after winning (Enter is not delayed).
 
-**Synthesized Audio Context**
-To prevent loading slow or heavy `.mp3` assets, sound effects (mechanical click on slide, musical arpeggio on victory) are synthesized on-the-fly using the Web Audio API, which complies with browser autoplay guidelines.
+**In place = seated, not just tinted**
+`is-correct` changes shape: the tile grows until it touches its neighbours, loses its edge and shadow, and a painted sprig shows under the number. No cue depends on color.
+
+**The empty cell shows mortar, not a number**
+It used to show the target number of each cell as a faint guide, 8px off because of a margin, and it bled through the translucent tiles: it read as a ghost number. Gone.
+
+**The results screen reuses the live board**
+On victory the panel stays alone for `REVEAL_MS` and then `BoardView.dock` moves the same element into the results screen (FLIP animation). `hideOverlay()` cancels the timer and puts it back, so pressing Enter in between is safe. The board size is the CSS variable `--board`, which the results screen overrides.
+
+**Synthesized Audio**
+Everything is generated with Web Audio. The clack is scheduled at `CLACK_MS`, when the tile touches its neighbour, and a whole row sounds like several tiles hitting in chain.
 
 **Global ranking (per size, fastest time wins)**
 Declares its scoring (`export const scoring`, see root `CLAUDE.md`) in its `meta.ts` with `direction: "lower"` and `variants: ["3", "4", "5"]`, so each board size has its own independent leaderboard. The board is **ranked by time**, with the move count shown beside it. Since the leaderboard stores a single numeric `score`, `handleVictory()` submits an encoded value from `encodeTimeMoves(elapsedTime, moves)` (in `src/shared/scoring-core.ts`, re-exported by `scoring.ts`): `centiseconds * BASE + moves`, so sorting ascending ("lower") orders by time and uses moves as the tiebreak. The scoring's `format` (`formatTimeMoves`) decodes it back to `M:SS.cc - N mov`. Both time and moves are still tracked per size in localStorage as personal bests.
 
 ## Room mode (multiplayer)
 
-Wired to the shared party mode: the constructor calls `initRoomMode("sliding-puzzle", { getScore: () => encodeSlidingScore(this.elapsedTime, this.moves) })` (see root `CLAUDE.md`, "Salas (multiplayer rooms)"). With `?room=` in the URL the board size is fixed to 3x3 (`ROOM_VARIANTS["sliding-puzzle"]`) and the size selector is hidden so everyone solves the same puzzle; `handleVictory()` reports the same encoded time+moves score to the room instead of the global ranking (so room placement is by time too) and the Enter-to-retry on victory is blocked (one run per round). The timeout partial is the current encoded score with `finished=false` — since this game is `direction: "lower"`, `points.ts` treats unsolved partials as non-comparable and ranks them behind every solved board. The round is capped at 90s (`roomTimeLimitSec` in `meta.ts`).
+Wired to the shared party mode: the constructor calls `initRoomMode("sliding-puzzle", { getScore: () => encodeTimeMoves(this.elapsedTime, this.moves) })` (see root `CLAUDE.md`, "Salas (multiplayer rooms)"). With `?room=` in the URL the board size is fixed to 3x3 (`ROOM_VARIANTS["sliding-puzzle"]`) and the size selector is hidden so everyone solves the same puzzle; `handleVictory()` reports the same encoded time+moves score to the room instead of the global ranking (so room placement is by time too) and the Enter-to-retry on victory is blocked (one run per round). The timeout partial is the current encoded score with `finished=false` — since this game is `direction: "lower"`, `points.ts` treats unsolved partials as non-comparable and ranks them behind every solved board. The round is capped at 90s (`roomTimeLimitSec` in `meta.ts`).
 
 **F5 doesn't restart the run.** In room mode the board, the move count and the run's start instant are persisted to `sessionStorage` through `src/shared/room/roomRun.ts` (key: room + round + game). `beginCountdown()` returns early when `resumeSavedRun()` finds a snapshot, restoring the same scramble with no countdown; the empty cell is re-derived from the grid rather than stored. Time is saved as `startedAt` (epoch), and `update()` recomputes it with `elapsedSince()` whenever a room is active — so a reload neither resets nor pauses the clock (solo play still accumulates `dt`). `handleVictory()` clears the snapshot.
 

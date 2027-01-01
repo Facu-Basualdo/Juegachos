@@ -5,6 +5,7 @@ import {
   COUNTDOWN_STEP,
   MAX_DT,
   PEG_COUNT,
+  RETRY_TAP_GUARD_MS,
   TARGET_PEG,
 } from "./constants";
 import { Hud } from "./Hud";
@@ -52,6 +53,8 @@ export class Game {
   private countdownTime: number = 0;
   /** Last countdown index that played a tick, so each number sounds once. */
   private lastCountdownIndex = -1;
+  /** `performance.now()` de la victoria: descarta el toque de mas que reiniciaria. */
+  private wonAt = 0;
 
   constructor(container: HTMLElement) {
     this.hud = new Hud(container);
@@ -147,6 +150,7 @@ export class Game {
   private handlePointerDown = (e: PointerEvent): void => {
     if ((e.target as HTMLElement).closest(".overlay__disc-selector")) return;
     if (this.room) return;
+    if (this.state === "victory" && performance.now() - this.wonAt < RETRY_TAP_GUARD_MS) return;
     if (this.state === "ready" || this.state === "victory") this.beginCountdown();
   };
 
@@ -186,24 +190,25 @@ export class Game {
     this.selected = null;
   }
 
-  private handlePegClick = (peg: number): void => {
-    if (this.state !== "playing") return;
-    if (peg < 0 || peg >= PEG_COUNT) return;
+  /** Devuelve true si el toque fue de la partida (el Hud corta su propagacion). */
+  private handlePegClick = (peg: number): boolean => {
+    if (this.state !== "playing") return false;
+    if (peg < 0 || peg >= PEG_COUNT) return false;
 
     if (this.selected === null) {
       // Levantar el disco de arriba, si la varilla no esta vacia.
-      if (this.pegs[peg].length === 0) return;
+      if (this.pegs[peg].length === 0) return true;
       this.selected = peg;
       SoundEffects.playPick();
       this.hud.renderBoard(this.pegs, this.selected);
-      return;
+      return true;
     }
 
     if (this.selected === peg) {
       // Volver a tocar la misma varilla: soltar sin mover.
       this.selected = null;
       this.hud.renderBoard(this.pegs, this.selected);
-      return;
+      return true;
     }
 
     const from = this.pegs[this.selected];
@@ -216,7 +221,6 @@ export class Game {
       to.push(disc);
       this.selected = null;
       this.moves++;
-      SoundEffects.playDrop();
       this.hud.renderBoard(this.pegs, this.selected);
       this.hud.updateStats(this.moves, this.elapsedTime);
       this.saveRun();
@@ -226,7 +230,9 @@ export class Game {
       this.selected = null;
       SoundEffects.playInvalid();
       this.hud.renderBoard(this.pegs, this.selected);
+      this.hud.rejectMove(disc, topTarget);
     }
+    return true;
   };
 
   private checkWin(): boolean {
@@ -235,6 +241,7 @@ export class Game {
 
   private handleVictory(): void {
     this.state = "victory";
+    this.wonAt = performance.now();
     SoundEffects.playVictory();
     // La partida de la ronda termino: un reload ya no debe retomarla.
     if (this.room) clearRoomRun(this.room, "tower-of-hanoi");
@@ -286,6 +293,7 @@ export class Game {
     const dt = Math.min((now - this.lastTime) / 1000, MAX_DT);
     this.lastTime = now;
     this.update(dt);
+    this.hud.frame(dt);
     requestAnimationFrame(this.tick);
   };
 

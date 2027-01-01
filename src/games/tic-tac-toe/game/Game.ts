@@ -7,6 +7,7 @@ import {
   COUNTDOWN_STEP,
   MAX_DT,
   SOLO_RESULT_MS,
+  SWEEP_SOLO_S,
 } from "./constants";
 import { Hud } from "./Hud";
 import { humanBoards, pairFor } from "./pairing";
@@ -289,7 +290,6 @@ export class Game {
   /** Aplica una jugada al tablero solo con sus sonidos (sin decidir el flujo). */
   private playSolo(index: number, player: Player): void {
     const state = this.soloState!;
-    if (pieceToRemove(state, player) !== null) SoundEffects.playRemove();
     this.soloState = applyMove(state, index);
     SoundEffects.playPlace(player);
     this.renderSolo();
@@ -317,6 +317,7 @@ export class Game {
     this.busy = true;
     this.aiRoomScore = score;
     this.renderSolo();
+    this.hud.holdResult(); // que se vea el final antes de pasar a mirar otra mesa
     this.room!.reportScore(score);
     this.beginSpectating();
   }
@@ -350,22 +351,26 @@ export class Game {
     const state = this.soloState;
     if (!state) return;
     const removable = state.winner === null ? pieceToRemove(state, state.turn) : null;
-    this.hud.renderBoard(state.cells, { removable, winningLine: state.winningLine });
+    this.hud.renderBoard(state.cells, {
+      removable,
+      winningLine: state.winningLine,
+      sweepAfter: SWEEP_SOLO_S,
+    });
 
     const myTurn = this.state === "playing" && state.turn === HUMAN && state.winner === null && !this.busy;
-    this.hud.setInteractive(myTurn);
+    this.hud.setInteractive(myTurn, HUMAN);
 
     if (this.aiRoomMatch) {
       this.hud.setScore("VS IA");
       this.hud.setBest("");
     } else {
-      this.hud.setScore(`RACHA: ${this.streak}`);
+      this.hud.setScore(`RACHA: ${this.streak}`, this.streak);
       this.hud.setBest(this.best !== null ? `MEJOR: ${this.best}` : "MEJOR: --");
     }
 
-    if (state.winner === HUMAN) this.hud.setStatus("GANASTE", true);
+    if (state.winner === HUMAN) this.hud.setStatus("GANASTE", true, HUMAN);
     else if (state.winner === AI) this.hud.setStatus("PERDISTE");
-    else if (state.turn === HUMAN) this.hud.setStatus("TU TURNO", true);
+    else if (state.turn === HUMAN) this.hud.setStatus("TU TURNO", true, HUMAN);
     else this.hud.setStatus("PIENSA LA IA");
   }
 

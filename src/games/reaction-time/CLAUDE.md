@@ -1,27 +1,25 @@
-# Reaction Time
+# Reflex (reaction-time)
 
-A premium, glassmorphic reaction speed testing game. The game consists of 5 rounds where the player must click or tap as soon as the screen transitions from the warning state (breathing amber) to the trigger state (neon green). The final score is the mathematical average of the 5 reaction times in milliseconds.
+Cinco largadas frente a un semaforo de pista. Con las lentes rojas prendidas se espera; cuando se prenden las **flechas verdes** hay que tocar lo antes posible. El puntaje es el promedio de los cinco tiempos de reaccion, en milisegundos (menos es mejor). Direccion de arte: `DESIGN.md` ("Niebla de Largada").
 
-## Module layout
+## Modulos
 
-- `main.ts` — entry point, mounts the `Game` instance to `#app`.
-- `game/Game.ts` — controls the state machine, delta-time timers, user inputs (mouse clicks, touch events, and keyboard keys), and high-score persistence in localStorage.
-- `game/Hud.ts` — DOM overlay manager. Renders start screens, countdowns, top stats HUD (round counter, progress dots, average), state-specific screens (wait, trigger, early, result), and the game-over screen with a detailed summary table.
-- `game/SoundEffects.ts` — synthesized Web Audio effects (no assets): a sharp "go" beep the instant the card turns green, a crisp confirmation on a registered reaction, a low buzz on an early foul, and a rising flourish on the final results.
-- `game/constants.ts` — configuration tuning parameters: number of rounds, random delay range (2.0 to 5.0 seconds), storage key, and countdown steps.
-- `style.css` — modern stylesheet implementing CSS variables for card states, radial gradients for visual depth, backdrop-blur for overlays, and pop micro-animations.
+- `main.ts` — monta `Game` en `#app`.
+- `game/Game.ts` — maquina de estados, espera al azar, medicion, entrada (puntero y teclado), record local y sala.
+- `game/Hud.ts` — DOM: el tablero de tiempos del portico (`.hud-bar`, un casillero por ronda), el cartel de la pista (`.reaction-card__content`), la cuenta, el inicio y la planilla final.
+- `game/Scene.ts` — cuatro canvas apilados (base, espera, verde, falta), dibujados al montar y al cambiar el tamanio. Cambiar de luz es cambiar la clase `state-*` del card: no se dibuja nada.
+- `game/layout.ts` — `computeLayout(w, h)`: donde van viga, semaforos y cartel. Lo usan el canvas y el DOM (`Scene` lo publica en las variables `--beam-*` / `--sign-*`), por eso cada casillero cae arriba de su semaforo.
+- `game/track.ts` (niebla, tribuna, asfalto, grilla) y `game/gantry.ts` (portico, semaforos y capas de luz) — los dibujos.
+- `game/segments.ts` — numeros de siete segmentos en SVG.
+- `game/SoundEffects.ts` — Web Audio sintetizado. `game/constants.ts` — rondas, espera (2 a 5 s), cuenta, clave del record.
 
-## How it works
+## La medicion: lo que no se toca
 
-**Rounds & Delay Loop**
-1. **Countdown**: Before starting, the game executes the mandatory 3 / 2 / 1 / YA countdown.
-2. **Waiting**: The screen turns amber-orange with a breathing animation. A random delay timer is calculated between `MIN_DELAY` (2.0s) and `MAX_DELAY` (5.0s).
-3. **Trigger**: When the delay timer expires, the state changes to `triggerActive` and the screen instantly turns neon green. The start timestamp is captured using `performance.now()`.
-4. **Action**: The player clicks/taps as fast as possible. The elapsed time in milliseconds is recorded for that round.
-5. **Round Progress**: The top bar displays 5 status dots:
-   - Green (success) for successful reactions.
-   - Red (foul) if the player clicks before the green screen (early click).
-6. **Final Result**: After 5 rounds, the arithmetic mean of the recorded times is computed, evaluated to assign a rating badge, compared with the personal best, and stored in localStorage.
+- El orden en `update()` es estado -> `triggerTimestamp = performance.now()` -> `showTriggerState()` -> `playGo()`, todo en el mismo cuadro. `showTriggerState` solo cambia una clase y dos textos.
+- **Nada de transiciones ni animaciones** en `.scene`, el cartel o el tablero durante la espera y el verde: el estimulo tiene que estar entero en ese cuadro. Las capas llevan `will-change: opacity` para que el navegador las tenga listas.
+- Mientras se espera no se mueve nada (seria una falsa alarma) y no hay ninguna senial de cuanto falta.
+- La escena usa su propio azar sembrado (`rng` en `track.ts`), no `Math.random`.
+- Verificado con reloj virtual a 30, 60 y 144 Hz contra la version anterior: mismos tiempos por ronda, mismo promedio y sonidos en los mismos instantes.
 
 ## State Machine
 
@@ -36,7 +34,7 @@ The game moves through the following states in `Game.ts`:
 
 ## Non-obvious decisions
 
-**Early Click Penalty**: Clicking early does not fail the entire run. Instead, it flags the current round as a foul, displays a red warning screen, and prompts the user to retry that specific round. This keeps the game playable and frustratingly addictive without being overly punitive.
+**Early Click Penalty**: Clicking early does not fail the entire run. Instead, it flags the current round as a foul (crosses on the lights, hazard-striped sign), and prompts the user to retry that specific round. This keeps the game playable and frustratingly addictive without being overly punitive.
 
 **Keyboard & Mouse Integration**: Both space/left-click and the Enter key can be used to advance states. Enter is used for transitional screens (start, round result, game over) to prevent accidental double-clicks from skipping the waiting screen of the next round.
 

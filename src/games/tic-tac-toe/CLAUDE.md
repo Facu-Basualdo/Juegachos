@@ -1,6 +1,7 @@
 # Ta-Te-Ti (tic-tac-toe)
 
-Ta-Te-Ti (Tres en raya) neon **sin empates**. Regla que elimina el empate: cada
+Ta-Te-Ti (Tres en raya) **sin empates**, escrito con tiza en un pizarron escolar
+(direccion de arte en `DESIGN.md`). Regla que elimina el empate: cada
 jugador mantiene como maximo 3 fichas; al colocar la 4ta se elimina primero la
 1ra que puso, asi el tablero nunca se llena (siempre queda al menos una casilla
 libre) y la partida sigue hasta que alguien arma una linea de 3. El tope de
@@ -51,12 +52,48 @@ tablero 3x3:
   input mientras la IA piensa o entre partidas de la racha), y delega el modo
   sala en `SharedMatch` al terminar el countdown. Un unico handler de casilla
   (`handleCell`) enruta a la logica solo o a `SharedMatch.handleCell`.
-- `game/Hud.ts` — DOM: tablero 3x3 con marcas SVG neon (X cian, O magenta),
-  overlay, countdown, franja superior y marcador de jugadores de la sala. La
-  ficha por desaparecer se atenua (`is-removable`) y la linea ganadora brilla
-  (`is-win`).
-- `game/constants.ts`, `game/SoundEffects.ts` (Web Audio sintetizado: colocar,
-  eliminar ficha vieja, ganar, perder, countdown tick).
+- `game/Hud.ts` — DOM: botones de casilla invisibles (`.ttt-board` / `.cell`) calzados
+  sobre la cuadricula dibujada, carteles de tiza (turno, racha con palitos, record),
+  marcador de la sala, pantallas de inicio / fin (escritas sobre el pizarron limpio, sin
+  panel) y countdown.
+- `game/ChalkBoard.ts` — **el pizarron en un canvas** de pantalla completa: escribe las
+  marcas y la cuadricula, mueve el borrador, tacha la linea y limpia todo. Solo vista: no
+  sabe de turnos y nunca demora una jugada. El bucle se duerme cuando nada se mueve.
+- `game/slate.ts` — lo que no se mueve, pintado una vez por tamano: pizarra, marco,
+  repisa, tizas, restos de la clase anterior y el dibujo del borrador. Tambien las medidas
+  (`computeLayout`).
+- `game/chalk.ts` — la tiza: `chalkStroke` (manojo de hilos mas grano), `Route`
+  (recorrido con largo conocido) y `ChalkSprite` (un dibujo que se pinta una vez y despues
+  se revela o se borra con mascaras).
+- `game/glyphs.ts` + `game/ChalkText.ts` — abecedario propio de trazos y el elemento DOM
+  que lo escribe (el texto real queda oculto para lectores de pantalla). Un caracter sin
+  trazo (un nombre con simbolos raros) cae a la letra del sistema.
+- `game/constants.ts`, `game/SoundEffects.ts` (Web Audio sintetizado: tiza, borrador,
+  tachado, timbre del recreo, nudillos al perder).
+
+## Vista: lo que hay que saber antes de tocarla
+
+- **La proxima en irse tiene el borrador encima.** `removable` marca la ficha como
+  `leaving`: el borrador viaja, le borra la mitad de arriba (`HALF_PATH`) y queda
+  estacionado. Cuando sale del tablero pasa a `gone` y termina el trabajo (`FULL_PATH`).
+  Primero se atienden las `gone`. Todo junto entra en ~0.5 s, menos que los 480 ms de la
+  IA mas la jugada: si se alargan `HALF_WIPE_S` / `FULL_WIPE_S` o el viaje (`travel`), el
+  aviso llega tarde al turno del jugador.
+- **La vista recibe estados, no jugadas.** `ChalkBoard.show` compara con el anterior: lo
+  nuevo se escribe y lo que falta se borra; si falta mas de dos o llega vacio es otra
+  partida (o la mesa de otros) y el borrador pasa por todo (`sweep`, que trabaja sobre una
+  foto del pizarron viejo, asi lo nuevo se puede escribir encima sin esperar).
+- **El pizarron se limpia solo** a los `SWEEP_SOLO_S` (1.25 s, dentro de los 1.5 s de
+  `SOLO_RESULT_MS`) o `SWEEP_ROOM_S` (2.6 s) de la jugada ganadora. Es vista: los tiempos
+  de juego siguen en `Game.ts`.
+- **`Hud.holdResult()`**: en sala, al terminar un duelo `beginSpectating` carga otra mesa
+  en el mismo instante, asi que el tachado no se llegaba a ver. El Hud retiene el tablero
+  y los carteles `RESULT_HOLD_MS` (1.5 s) y encola lo que llegue (lo ultimo de cada tipo).
+  La logica de sala no espera.
+- Los sonidos del borrador y del tachado los dispara la vista (`BoardSounds`); el de la
+  tiza sigue saliendo de la jugada (`playPlace`).
+- La nube de lo borrado (`haze`) se aclara en cada borrado (`fadeHaze`): sin eso, en una
+  racha larga el centro terminaba blanco y las marcas no se leian.
 
 ## Modo sala: como sincroniza
 

@@ -1,12 +1,13 @@
 # Conecta 4 (connect-four)
 
-Conecta 4 neon sobre un tablero de 7 columnas x 6 filas. Una jugada es elegir una
+Conecta 4 sobre un tablero de 7 columnas x 6 filas, dibujado como el juguete de
+plastico sobre la mesa del living (direccion de arte en `DESIGN.md`). Una jugada es elegir una
 columna: la ficha "cae" hasta la casilla libre mas baja. Gana quien alinea 4
 fichas propias en horizontal, vertical o diagonal. Si el tablero se llena sin
 linea, es empate. Dos modos sobre el mismo tablero:
 
 - **Solo (sin `?room=`)**: contra una **IA dificil**. El humano es el jugador 0
-  (cian); la IA es el 1 (rosa) y abre cada partida (juega primero). Es un modo de
+  (rojo, estrella); la IA es el 1 (amarillo, aro) y abre cada partida (juega primero). Es un modo de
   **racha de supervivencia**: cada victoria suma 1 y arranca otra partida; la
   primera derrota termina la corrida y la racha lograda es el puntaje. Un
   **empate no rompe la racha** (se juega otra partida sin sumar). El ranking
@@ -49,13 +50,43 @@ linea, es empate. Dos modos sobre el mismo tablero:
   input mientras la IA piensa o entre partidas), y delega el modo sala en
   `SharedMatch` al terminar el countdown. Un unico handler de columna
   (`handleColumn`) enruta a la logica solo o a `SharedMatch.handleColumn`.
-- `game/Hud.ts` — DOM: tablero 7x6 (columnas clicables con 6 huecos cada una),
-  fichas cian/rosa que caen animadas, **disco fantasma** translucido en la
-  casilla donde caeria la ficha al pasar el mouse por una columna
-  (`setPreviewColor` + `updateGhost`), overlay, countdown, franja superior y
-  marcador de jugadores de la sala. La linea ganadora brilla (`is-win`).
-- `game/constants.ts`, `game/SoundEffects.ts` (Web Audio sintetizado: ficha que
-  cae con tono por jugador, ganar, perder, empate, countdown tick).
+- `game/Hud.ts` — DOM: botones de columna invisibles (`.c4-board` / `.c4-col`) calzados
+  sobre el armazon dibujado, carteles de carton (turno con la ficha de quien juega,
+  racha, record), marcador de la sala, pantalla de inicio / fin (la tapa de la caja) y
+  countdown. Le pasa a `BoardView` el tablero, la columna apuntada y el resultado.
+- `game/BoardView.ts` — **el juguete en un canvas** de pantalla completa: caida con
+  gravedad y rebote, ficha fantasma, linea ganadora y apertura de la traba. Solo vista:
+  no sabe de turnos y nunca demora una jugada. El bucle se duerme cuando nada se mueve.
+- `game/scene.ts` — lo que no se mueve, pintado una vez por tamano de pantalla: living
+  desenfocado, mesa, sombra del armazon y sus dos caras (`back` / `front`, con agujeros
+  recortados de verdad) y la traba. `game/layout.ts` calcula las medidas,
+  `game/disc.ts` dibuja las fichas (tambien las del DOM y el titulo) y `game/paint.ts`
+  tiene las ayudas de canvas.
+- `game/constants.ts`, `game/SoundEffects.ts` (Web Audio sintetizado: roce al soltar,
+  clac de plastico al tocar segun la velocidad, traba, madera, pianito de juguete).
+
+## Vista: lo que hay que saber antes de tocarla
+
+- **Orden de dibujo**: fondo -> sombras de las fichas sobre la mesa -> `rack.back` ->
+  fichas -> `rack.front` -> traba -> aros ganadores -> fichas sueltas. Las fichas pasan
+  por detras del panel porque se dibujan antes, no por recorte.
+- **La vista recibe estados, no jugadas.** `BoardView.show` compara con el tablero
+  anterior: lo nuevo cae; si desaparecen mas de dos fichas o el tablero llega vacio es
+  otra partida (o la mesa de otros) y se abre la traba; si desaparecen una o dos es una
+  jugada propia que la base rechazo y se saca en silencio. Redibujar el mismo tablero
+  terminado no lo vuelve a cargar (`released`).
+- **La traba se abre sola** a los `RELEASE_SOLO_S` (1.4 s, antes de los 1.6 s de
+  `SOLO_RESULT_MS`) o `RELEASE_ROOM_S` (2.6 s) de la ultima jugada. Es vista: los tiempos
+  de juego siguen en `Game.ts`.
+- **`Hud.holdResult()`**: en sala, al terminar un duelo `beginSpectating` carga otra mesa
+  en el mismo instante, asi que la linea ganadora no se llegaba a ver. El Hud retiene el
+  tablero y los carteles `RESULT_HOLD_MS` (1.5 s) y encola lo que llegue (lo ultimo de
+  cada tipo). La logica de sala no espera.
+- **El color nunca va solo**: roja = estrella, amarilla = aro (`markPath`), tambien en la
+  marca de donde va a caer y en los carteles. Los nombres salen de `COLOR_NAMES`.
+- El sonido de la caida sale del contacto (`BoardSounds.land`), no de la jugada;
+  `playDrop` es solo el roce en la ranura. Con la pestana oculta el canvas no corre y se
+  oye unicamente el roce.
 
 ## Modo sala: como sincroniza
 
@@ -67,7 +98,7 @@ por defecto es 0 para los juegos de un solo tablero), con el patron estandar de
 salas: **escribir -> ping broadcast "sync" -> los demas refetchean**, mas poll de
 respaldo. Por turnos, la latencia por jugada no se nota.
 
-- El estado guardado es `C4State` + `players` (los dos nicknames de cian y rosa
+- El estado guardado es `C4State` + `players` (los dos nicknames de rojo y amarillo
   de esa pareja) + `seq` (correlativo de jugadas, para sonar cada movimiento
   remoto una vez).
 - **Un unico UPDATE atomico por jugada** con version optimista; **local-first**
@@ -136,9 +167,12 @@ Ta-Te-Ti.
   solo no rompe la racha (se rejuega); en sala reparte 0 a los dos.
 - Solo el jugador de turno puede ganar en su jugada; `applyMove` chequea la linea
   desde la ultima ficha colocada, la unica que puede completar 4.
-- El disco fantasma se calcula en el Hud a partir del ultimo tablero dibujado
-  (`landingRow`), no del estado de logica: se limpia en cada `renderBoard` y al
-  bloquear el tablero.
+- La ficha fantasma (arriba de la columna) y la marca de donde cae se calculan en
+  `BoardView` con el ultimo tablero mostrado, no con el estado de logica. Se ven solo
+  con `setPreviewColor`, o sea en el turno propio.
+- Los botones de columna **no** se apagan con `pointer-events` fuera de turno (asi la
+  columna apuntada no se pierde mientras juega el rival): filtran `Game.handleColumn` y
+  `SharedMatch.handleColumn`.
 - La IA usa `DEPTH = 6`: subirlo la hace mas fuerte pero mas lenta (el arbol es
   mas grande a tablero vacio). Ajustar dificultad se hace con `DEPTH` y la
   heuristica en `ai.ts`.

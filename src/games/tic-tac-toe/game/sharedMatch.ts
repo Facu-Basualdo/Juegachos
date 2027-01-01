@@ -5,7 +5,7 @@ import {
   updateMatchState,
 } from "../../../shared/room/matchState";
 import type { RoomMode } from "../../../shared/room/roomMode";
-import { AFK_ABSENT_MOVE_MS, AFK_MOVE_MS, MATCH_POLL_MS } from "./constants";
+import { AFK_ABSENT_MOVE_MS, AFK_MOVE_MS, MATCH_POLL_MS, SWEEP_ROOM_S } from "./constants";
 import type { Hud } from "./Hud";
 import {
   applyMove,
@@ -218,7 +218,6 @@ export class SharedMatch {
     this.version = expected + 1;
     this.lastAnimSeq = next.seq;
     this.lastChangeAt = Date.now();
-    if (pieceToRemove(state, player) !== null) SoundEffects.playRemove();
     SoundEffects.playPlace(player);
     this.queueWrite(next, expected);
 
@@ -292,10 +291,14 @@ export class SharedMatch {
     const iAmPlayer = seat === 0 || seat === 1;
 
     const removable = state.winner === null ? pieceToRemove(state, state.turn) : null;
-    this.hud.renderBoard(state.cells, { removable, winningLine: state.winningLine });
+    this.hud.renderBoard(state.cells, {
+      removable,
+      winningLine: state.winningLine,
+      sweepAfter: SWEEP_ROOM_S,
+    });
 
     const myTurn = state.winner === null && state.players[state.turn] === me;
-    this.hud.setInteractive(myTurn);
+    this.hud.setInteractive(myTurn, state.turn);
 
     if (iAmPlayer) {
       this.hud.setScore(`SOS ${seat === 0 ? "X" : "O"}`);
@@ -307,18 +310,18 @@ export class SharedMatch {
     if (state.winner !== null) {
       const winner = state.players[state.winner];
       this.hud.setStatus(
-        winner === me ? "GANASTE" : iAmPlayer ? "PERDISTE" : `GANO ${winner}`,
+        winner === me ? "GANASTE" : iAmPlayer ? "PERDISTE" : `GANÓ ${winner}`,
         winner === me,
+        state.winner,
       );
     } else {
       const turnName = state.players[state.turn];
-      this.hud.setStatus(myTurn ? "TU TURNO" : `TURNO DE ${turnName}`, myTurn);
+      this.hud.setStatus(myTurn ? "TU TURNO" : `TURNO DE ${turnName}`, myTurn, state.turn);
     }
 
     this.hud.showPlayers(
       state.players.map((player, idx) => ({
         player,
-        markLabel: idx === 0 ? "X" : "O",
         colorIdx: idx,
         isTurn: state.winner === null && idx === state.turn,
         isMe: player === me,
@@ -341,6 +344,7 @@ export class SharedMatch {
     // otra partida en curso.
     if (this.spectate) {
       this.render();
+      this.hud.holdResult();
       this.onFinished();
       return;
     }
@@ -350,6 +354,7 @@ export class SharedMatch {
     else SoundEffects.playLose();
 
     this.render();
+    this.hud.holdResult(); // que se vea el final antes de pasar a mirar otra mesa
     this.room.reportScore(this.myScore());
     this.onFinished();
   }

@@ -1,22 +1,35 @@
 # Dunk Shot
 
-Encestar la pelota de aro en aro arrastrando estilo gomera (slingshot). Canvas 2D a resolución lógica 480x760 escalada al viewport, mundo en píxeles con cámara que sube.
+Encestar la pelota de aro en aro arrastrando estilo gomera. Canvas 2D a pantalla completa, sin framework. La direccion de arte (cancha de barrio de noche) esta en `DESIGN.md`.
 
-## Mecánica
+## Mecanica
 
-- La pelota descansa dentro del aro actual. Arrastrar en cualquier parte del canvas y soltar la lanza en dirección opuesta al arrastre (velocidad = largo del arrastre * `LAUNCH_POWER`, con tope `MAX_LAUNCH_SPEED`; arrastres menores a `MIN_DRAG` se cancelan). Mientras se apunta se dibuja la trayectoria prevista con puntos (misma integración que la física, incluye rebote en paredes).
-- Física: gravedad, rebote en las paredes laterales (`WALL_RESTITUTION`) y en los dos extremos del aro, que son círculos sólidos de radio `RIM_END_RADIUS` (`RIM_RESTITUTION`). No hay techo ni tablero.
-- Enceste: la pelota cruza la línea del aro hacia abajo (`velY > 0`) con el centro dentro de la abertura (`RIM_RADIUS - 12`). Se detecta contra ambos aros: volver a caer en el aro propio simplemente reposiciona la pelota sin puntos.
-- Puntaje: canasta normal = 1 punto y corta la racha. Canasta perfecta (sin tocar ningún extremo de aro en todo el vuelo; los rebotes en pared no la rompen) suma `1 + racha` puntos con racha creciente (2, 3, 4...).
-- Tras encestar, el aro destino pasa a ser el actual y se genera uno nuevo en la mitad opuesta de la pantalla, entre `HOOP_MIN_RISE` y `HOOP_MAX_RISE` px más arriba. La cámara se acomoda con easing para dejar el aro actual en `CAMERA_HOOP_VIEW_Y`.
-- Aros móviles: a partir de `HOOP_MOVE_START` canastas los aros nuevos oscilan horizontalmente alrededor de `baseX` (seno con fase aleatoria), con amplitud y velocidad que suben linealmente durante `HOOP_MOVE_RAMP` canastas hasta `HOOP_MOVE_AMP_MAX` / `HOOP_MOVE_SPEED_MAX`. La amplitud se recorta para que el swing completo (aro incluido) quede dentro de las paredes. La pelota en reposo acompaña a su aro; los aros con `amp > 0` se dibujan con glow para que el peligro se lea de un vistazo.
-- Derrota: la pelota cae por debajo del borde inferior de la vista (+80 px de margen).
+- El campo mide 480 x 760 unidades y se ve siempre entero (`View.ts`): lo que sobra de la pantalla es escenario. La pelota descansa en el aro actual; arrastrar en cualquier parte y soltar la lanza al lado contrario (`LAUNCH_POWER` por px, tope `MAX_LAUNCH_SPEED`; menos de `MIN_DRAG` cancela).
+- Fisica: gravedad, rebote en las paredes laterales (x = 0 y x = 480, el canto claro de las medianeras) y en las dos puntas del aro. La chapa, el brazo, la red y los aros que se van son solo dibujo.
+- Enceste: la pelota cruza la linea del aro hacia abajo con el centro adentro de la abertura (`RIM_RADIUS - 12`). Volver a caer en el propio aro no suma ni corta nada.
+- Puntaje: canasta normal = 1 y corta la racha. Perfecta (sin tocar ninguna punta de aro en el vuelo; la pared no la rompe) = `1 + racha`.
+- El aro nuevo sale en la mitad opuesta, entre `HOOP_MIN_RISE` y `HOOP_MAX_RISE` mas arriba. Desde `HOOP_MOVE_START` canastas se mueve, con rampa de amplitud y velocidad.
+- Se pierde cuando la pelota pasa `killY` (840 de la vista, o el borde visible si es mas bajo) o toca el piso de la cancha en los primeros aros: alli ya no habia forma de salvarla, el piso solo evita que lo atraviese.
+
+## Modulos (`game/`)
+
+- `Sim.ts` — fisica y reglas, sin DOM: se puede correr en Node. Avisa por `SimEvents`. Paso fijo de 1/120 s con acumulador; el dibujo interpola con `alpha`, asi el tiro es igual a 30 o a 165 Hz.
+- `Hoop.ts` — datos del aro y `spawnTarget`. `AimGuide.ts` — velocidad del tiro y guia (integra el mismo paso que la fisica: los puntos caen exactos).
+- `Scene.ts` — arma el cuadro y anima lo que no es fisica. Capas: `Backdrop` (cielo por altura, ciudad, paredon, piso), `Crossings` (sogas y cables entre paredes), `Facades` (las medianeras), `HoopView` + `Net`, `BallView`, `Particles`.
+- `Game.ts` — estados, entrada, sala y ranking. `Hud.ts`, `SoundEffects.ts` (todo sintetizado). `paint.ts` — utilidades de dibujo.
 
 ## Decisiones no obvias
 
-- La física corre en subpasos de 1/120 s (`PHYSICS_STEP`) para que las colisiones con los extremos del aro y la detección de cruce no tunneleen a velocidad máxima.
-- El aro no tiene colisión en su línea horizontal: solo los dos extremos son sólidos, igual que el juego original; la red es puramente decorativa.
-- El dibujo intercala mitades del aro (parte trasera de la elipse debajo de la pelota, parte delantera encima) para que la pelota parezca estar dentro del aro.
-- Enter/Espacio solo inician desde los menús; durante el juego el único input es el arrastre (pointerdown en el canvas, move/up en window para poder arrastrar fuera del canvas).
-- Sonidos sintetizados con Web Audio en `SoundEffects.ts` (sin assets); el tono del enceste perfecto sube con la racha.
-- Countdown 3/2/1/YA obligatorio, ranking global (`hud.showRanking("dunk-shot", score)`) y modo sala (`initRoomMode("dunk-shot", ...)`) cableados según el patrón del repo.
+- **Pelota trabada.** Con un aro fijo pegado a la pared (`baseX` entre 80 y 95) queda un hueco mas chico que la pelota: apoyada en la pared y la punta no caia nunca y la partida quedaba colgada (medido: 16 de 30.000 tiros al azar). `unwedge` le pega un saltito hacia el aro despues de `WEDGE_TIME`; entra como canasta con aro tocado (1 punto).
+- **Las medianeras se pintan por pisos** de 200 px, una sola vez, y se guardan mientras estan cerca; el piso que viene se pinta un cuadro antes. Que hay en cada tramo lo decide `SECTION` (departamentos, azotea, carteles, obra, torre). Adentro se mide en `u`, distancia hacia afuera desde el canto, asi el mismo codigo sirve para los dos lados.
+- **El riel de un aro movil llega hasta donde llega el aro**: los topes amarillos estan en `baseX ± amp`. Si cambia el movimiento, cambia el riel solo.
+- **La pelota se dibuja corrida de la fisica** (`BallView.ox/oy`) cuando se hunde en la red o se estira la gomera. El tiro sale siempre del punto real (`y + 8`).
+- La red es Verlet con resorte hacia su forma de reposo; no toca la pelota.
+- La racha prende: fuego desde 2, red encendida, y vecinos en las ventanas (`lamps` de cada piso, por racha). Nada pasa por delante del aro destino.
+- `prefers-reduced-motion` apaga la sacudida y el destello de los reflectores.
+- Despues de perder se ignora el toque `RESTART_LOCK` segundos, para no reiniciar sin querer.
+- El arranque por toque va sobre el container (el overlay tapa al canvas). Cuenta 3/2/1/YA con su blip; ranking `hud.showRanking("dunk-shot", ...)` y sala `initRoomMode("dunk-shot", ...)` segun el patron del repo (`roomTimeLimitSec: 180`: quieto no termina nunca).
+
+## Probar
+
+`Sim` no depende del navegador: con `tsx` se comparo contra la fisica anterior en 30.000 tiros (mismo resultado en el 99,4%, mismas proporciones de perfectas / tocadas / perdidas) antes de tocar el dibujo. Repetirlo si se cambia el paso o las colisiones.

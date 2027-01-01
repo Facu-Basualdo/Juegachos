@@ -1,35 +1,35 @@
-# Kunai Throw
+# Kunai Throw ("Kunai Strike")
 
-Throw kunais (space / tap) into a rotating wooden log without letting a thrown kunai hit one already stuck in it. A "Knife Hit"-style game. 2D canvas, no framework, self-contained (no shared engine code).
+Clavar kunais (espacio / clic / toque) en un tronco que gira sin que uno le pegue a otro. Estilo "Knife Hit". Canvas 2D a pantalla completa, sin framework. La direccion de arte (estampa de tinta, dojo en el bambu, luna) esta en `DESIGN.md`.
 
-## Mechanics
+## Mecanica
 
-- The log spins in the upper half of the screen. Pressing Space (or tapping) launches the ready kunai straight up; when its tip reaches the bottom of the log it either sticks or fails.
-- Only one kunai is in flight at a time. Landing is resolved by angle, not by pixel collision:
-  - Impact always happens at the log's **bottom point**, `IMPACT_ANGLE = PI/2` (canvas y-down, so straight down).
-  - The stuck kunai stores a **relative angle** = `IMPACT_ANGLE - log.rotation`; its world angle is `relAngle + rotation`, so it rotates with the wood.
-  - A landing fails if any existing kunai is within `COLLISION_ANGLE` radians of the impact angle -> game over.
-- Clear a level by sticking all `levelTarget` kunais (`KUNAIS_BASE + level - 1`). Higher levels increase rotation speed, add direction reversals (level >= 3), sine-wave speed pulses (level >= 5) and pre-placed obstacle kunais (golden, up to 6).
+- El kunai listo sale derecho hacia arriba; cuando la punta llega al borde de abajo del tronco se clava o choca. Vuela de a uno.
+- El choque se resuelve por **angulo**, no por pixeles: el impacto es siempre en `IMPACT_ANGLE = PI/2`. Cada clavado guarda su angulo respecto de la madera (`rel`); si hay otro a menos de `COLLISION_ANGLE` del punto de impacto, termina la partida.
+- Nivel completo al clavar `KUNAIS_BASE + nivel - 1`. Con el nivel sube la velocidad; desde el 3 invierte el giro, desde el 5 la velocidad late, y desde el 2 hay kunais ajenos ya puestos (hasta 6). Todo en `Log.setLevel()`.
+- Limite teorico: con 0.2 rad de separacion entran a lo sumo 31 kunais, asi que pasado el nivel 20 no hay lugar aunque se tire perfecto. Viene de siempre; cambiarlo mueve la dificultad y el ranking.
 
-## Drawing
+## Modulos (`game/`)
 
-- `Kunai.ts` exports `drawKunai(ctx, tipX, tipY, pointAngle, enemy?)`: draws blade + wrapped handle + pommel ring with the **tip at the origin** and the body extending backwards (local -x). `pointAngle` is the direction the tip points to.
-  - In-flight / ready kunai: tip up -> `pointAngle = -PI/2`.
-  - Stuck kunai: tip points inward (toward the log center) -> `pointAngle = worldAngle + PI`, tip placed at `radius - KUNAI_EMBED`.
-- `Log.ts` owns rotation state, the stuck list, the rotation pattern per level, and renders the wood (bark ring, radial gradient face, rotating growth rings) plus the remaining-ammo number in its non-rotating center.
+- `Log.ts` — giro, patron por nivel y clavados. Reglas puras, sin dibujo (corre en Node).
+- `Game.ts` — estados, entrada, sala y ranking. Le pasa a la escena un `Frame` por cuadro.
+- `Scene.ts` — arma el cuadro y anima lo que no son reglas (golpe del tronco, estela, sello, contador). Capas: `Forest` (cielo, luna, montes, bambu, niebla, dojo, tarima), `Weather`, `LogArt`, `KunaiArt`, `Debris` (astillas, chispas, tronco partido).
+- `moods.ts` — la luz, el clima y la madera de cada nivel; se repiten cada 6.
+- `Hud.ts`, `SoundEffects.ts` (todo sintetizado), `ink.ts` (pincel y utilidades), `View.ts` (encuadre).
 
-## Countdown (mandatory shared pattern)
+## Decisiones no obvias
 
-Implements the repo-wide Enter-to-start 3 / 2 / 1 / YA countdown: `Game.ts` has a `countdown` state with `beginCountdown()` and uses `COUNTDOWN_LABELS` / `COUNTDOWN_STEP`; `Hud.showCountdown(text | null)`; `.countdown` + `countdown-pop` keyframes live in `style.css`.
+- **El tronco nuevo esta en juego desde el primer instante**, igual que antes: la entrada (`LOG_ENTER`) y las dos mitades que caen son dibujo. Por eso las mitades van por detras del tronco nuevo y los kunais sueltos se borran rapido: si no, tapaban los ajenos del nivel que empieza.
+- `onSplit` se llama **antes** de `log.setLevel`: necesita los clavados para tirarlos.
+- **La luna esta puesta detras del tronco y es apenas mas grande que los kunais clavados**: es lo que da el contraste. Si se agrega algo al paisaje, que no entre en ese circulo.
+- El contador esta en dos lugares: el sello del centro (donde mira el jugador) y la tira de papel de la izquierda, con una silueta por kunai (llena = queda, contorno = ya se tiro). La tira comprime el paso cuando el nivel pide muchos.
+- Los ajenos se distinguen por forma (hoja ancha, remate cuadrado, cinta larga) ademas del color.
+- `LogArt` pinta las 6 maderas al arrancar y `Forest` las capas: cambiar de nivel no pinta nada, solo mezcla colores durante `MOOD_FADE`.
+- Al chocar, el puntaje se reporta en el acto pero el cartel espera `GAME_OVER_DELAY` (que se vea contra que pego) y el toque se ignora hasta `RESTART_LOCK`: quien venia tocando rapido reiniciaba sin ver su resultado. Mantener apretada una tecla no repite tiros (`e.repeat`).
+- `prefers-reduced-motion` apaga la sacudida de la camara.
+- Un solo `pointerdown`, sobre el container: sirve para arrancar y para tirar.
+- Cuenta 3/2/1/YA con su blip; ranking `hud.showRanking("kunai-throw", ...)` y sala `initRoomMode("kunai-throw", ...)` segun el patron del repo (`roomTimeLimitSec: 180`: quieto no termina nunca).
 
-## Tuning knobs (constants.ts)
+## Tuning (`constants.ts`)
 
-- `COLLISION_ANGLE` — fairness of the fail threshold (bigger = harder).
-- `KUNAI_SPEED` — flight speed (kept high so throws feel instant).
-- `KUNAIS_BASE` — kunais to clear level 1.
-- `LOG_RADIUS`, `KUNAI_LENGTH`, `KUNAI_EMBED` — geometry.
-- Rotation pattern (speed ramp, reversals, sine pulses, obstacle count) is set in `Log.setLevel()`.
-
-## Room mode (multiplayer)
-
-Wired to the shared party mode: the constructor calls `initRoomMode("kunai-throw", { getScore: () => this.score })` (see root `CLAUDE.md`, "Salas (multiplayer rooms)"). With `?room=` in the URL the game-over reports the score to the room instead of the global ranking, and the restart input is blocked (one run per round). Without the param nothing changes.
+`COLLISION_ANGLE` (justicia del choque), `KUNAI_SPEED`, `KUNAIS_BASE`, `LOG_RADIUS` / `KUNAI_LENGTH` / `KUNAI_EMBED` (geometria). Tocar cualquiera cambia la dificultad del ranking.

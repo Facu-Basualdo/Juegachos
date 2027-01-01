@@ -1,5 +1,6 @@
 import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
+import { bitmap, brushBand, seeded } from "./ink";
 
 export class Hud {
   private readonly scoreEl: HTMLDivElement;
@@ -63,6 +64,10 @@ export class Hud {
     this.countdownEl = document.createElement("div");
     this.countdownEl.className = "countdown";
 
+    // La pincelada de atras del titulo, pintada una vez con el mismo pincel del juego.
+    const stroke = bitmap(620, 130, 1, (c) => brushBand(c, 12, 18, 590, 92, "#b3262a", seeded(4)));
+    container.style.setProperty("--stroke", `url(${stroke.canvas.toDataURL()})`);
+
     container.append(hud, this.overlayEl, this.countdownEl);
   }
 
@@ -75,33 +80,33 @@ export class Hud {
     if (this.countdownEl.textContent === text) return;
     this.countdownEl.textContent = text;
     this.countdownEl.classList.remove("is-shown");
-    void this.countdownEl.offsetWidth; // force reflow to restart the animation
+    void this.countdownEl.offsetWidth; // reinicia la animacion
     this.countdownEl.classList.add("is-shown");
   }
 
   setScore(score: number): void {
     this.scoreEl.textContent = String(score);
+    if (score === 0) return;
+    this.scoreEl.classList.remove("is-hit");
+    void this.scoreEl.offsetWidth; // reinicia la animacion
+    this.scoreEl.classList.add("is-hit");
   }
 
   setBest(best: number): void {
-    this.bestEl.textContent = best > 0 ? `RECORD: ${best}` : "";
+    this.bestEl.textContent = best > 0 ? `RÉCORD ${best}` : "";
   }
 
-  setLevel(level: number): void {
-    this.levelEl.textContent = `NIVEL ${level}`;
+  setLevel(level: number, mood: string): void {
+    this.levelEl.innerHTML = `<b>Nivel ${level}</b>${mood}`;
   }
 
   showStart(): void {
+    this.overlayEl.classList.remove("overlay--over");
     this.titleEl.textContent = "KUNAI STRIKE";
-    this.subtitleEl.textContent = "CLAVA LOS KUNAIS EN EL TRONCO QUE GIRA";
+    this.subtitleEl.textContent = "Clavá todos en el tronco. Ninguno puede tocar a otro.";
     this.scoreLineEl.textContent = "";
-    this.btnEl.textContent = "Iniciar Juego";
-    this.hintEl.innerHTML = `
-      Controles:<br>
-      <span class="overlay__hint-keys">Espacio</span> o <span class="overlay__hint-keys">Toque</span> : Arrojar kunai<br>
-      No dejes que un kunai golpee a otro.<br>
-      <span class="overlay__hint-keys">Enter</span> : Iniciar / Reintentar
-    `;
+    this.btnEl.textContent = "Empezar";
+    this.hintEl.textContent = "Espacio, clic o toque para tirar. Enter para empezar.";
     this.leaderboard.clear();
     this.overlayEl.classList.remove("hidden");
   }
@@ -111,18 +116,16 @@ export class Hud {
     void this.leaderboard.render(gameId, { score });
   }
 
-  showGameOver(score: number, best: number): void {
-    this.titleEl.textContent = "FIN DEL JUEGO";
-    this.subtitleEl.textContent = "UN KUNAI GOLPEÓ A OTRO";
+  showGameOver(score: number, best: number, isBest: boolean): void {
+    this.overlayEl.classList.add("overlay--over");
+    this.titleEl.textContent = "ACERO CONTRA ACERO";
+    this.subtitleEl.textContent = "Un kunai pegó en otro y se cortó la serie.";
 
-    if (score >= best && score > 0) {
-      this.scoreLineEl.innerHTML = `¡NUEVA MARCA PERSONAL!<br><span class="overlay__score-big">${score}</span>`;
-    } else {
-      this.scoreLineEl.innerHTML = `PUNTAJE: ${score} · RECORD: ${best}`;
-    }
+    this.scoreLineEl.innerHTML =
+      `<span class="overlay__score-big">${score}</span>` + (isBest ? "¡Tu mejor marca!" : `Tu récord: ${best}`);
 
-    this.btnEl.textContent = "Reintentar";
-    this.hintEl.innerHTML = "Presiona ENTER, haz clic o toca para volver a jugar";
+    this.btnEl.textContent = "Otra vez";
+    this.hintEl.textContent = "Enter o un toque para volver a tirar";
     this.overlayEl.classList.remove("hidden");
   }
 

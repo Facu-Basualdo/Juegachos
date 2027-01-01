@@ -113,6 +113,7 @@ export class Game {
     this.hud.updateScore(0);
     this.hud.updateTime(1);
     this.hud.clearBoard();
+    this.hud.resetRun();
     this.hud.showCountdown(COUNTDOWN_LABELS[0]);
   }
 
@@ -138,7 +139,10 @@ export class Game {
     const oddColor = `hsl(${hue}, ${BASE_SATURATION}%, ${oddLightness}%)`;
     this.oddIndex = Math.floor(Math.random() * size * size);
 
-    this.hud.renderBoard(size, baseColor, oddColor, this.oddIndex, this.handlePick);
+    this.hud.renderBoard(
+      { size, hue, delta, baseColor, oddColor, oddIndex: this.oddIndex },
+      this.handlePick
+    );
   }
 
   private handlePick = (index: number, tile: HTMLButtonElement): void => {

@@ -5,7 +5,7 @@ export const meta: GameEntry = {
   id: "connect-four",
   title: "Conecta 4",
   description:
-    "Solta fichas y alinea 4 en fila, columna o diagonal. Solo es contra una IA dificil (racha de victorias); en sala es PvP por turnos.",
+    "Soltá fichas y alineá 4 en fila, columna o diagonal. Solo es contra una IA difícil (racha de victorias); en sala es PvP por turnos.",
   path: "/games/connect-four/",
   controls: "Clic o toque en una columna para soltar tu ficha.",
   howTo: {
@@ -14,7 +14,7 @@ export const meta: GameEntry = {
       { title: "Soltar ficha", icons: ["click", "tap"], note: "en la columna" },
     ],
   },
-  accent: "#facc15",
+  accent: "#f8be1c",
   category: "Puzzle",
   order: 270,
   added: "2026-07-04",

@@ -163,7 +163,7 @@ export class Game {
 
     this.hud.hideOverlay();
     this.hud.showCountdown(COUNTDOWN_LABELS[0]);
-    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses);
+    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses, this.roundTimes);
   }
 
   /**
@@ -216,7 +216,7 @@ export class Game {
     
     const currentAverage = this.calculateCurrentAverage();
     this.hud.showWaitingState(this.currentRound, currentAverage);
-    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses);
+    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses, this.roundTimes);
   }
   
   private handleEarlyClick(): void {
@@ -225,7 +225,7 @@ export class Game {
     SoundEffects.playFoul();
 
     this.hud.showEarlyClickState();
-    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses);
+    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses, this.roundTimes);
     this.saveRun();
   }
   
@@ -239,7 +239,7 @@ export class Game {
     this.state = "roundFinished";
     SoundEffects.playReaction();
     this.hud.showResultState(reactionTime);
-    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses);
+    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses, this.roundTimes);
     // Recien aca la ronda quedo registrada: es el momento de persistirla.
     this.saveRun();
   }

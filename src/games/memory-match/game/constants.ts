@@ -1,7 +1,7 @@
 /** Mejor marca local del modo solo: tiempo (segundos) y movimientos. */
 export const BEST_TIME_KEY = "memory_match_best_time";
 export const BEST_MOVES_KEY = "memory_match_best_moves";
-export const COUNTDOWN_LABELS = ["3", "2", "1", "YA!"];
+export const COUNTDOWN_LABELS = ["3", "2", "1", "¡YA!"];
 export const COUNTDOWN_STEP = 0.8; // seconds per label
 export const MAX_DT = 0.1; // clamp delta time to avoid large jumps
 

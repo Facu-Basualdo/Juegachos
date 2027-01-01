@@ -1,7 +1,12 @@
-@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap");
+/* Azulejo de Patio: ver DESIGN.md. Luz desde arriba a la izquierda, siempre. */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --ink: #10246b;
+  --cobalt: #2450b0;
+  --glaze: #f9f7f0;
+  --ochre: #b97a10;
+  --serif: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", "Noto Serif", Georgia, serif;
 }
 
 * {
@@ -15,330 +20,561 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #040814;
-  font-family: "Outfit", "Consolas", "Courier New", monospace;
-  color: #f3f4f6;
+  background: #f3e8d0;
+  font-family: var(--serif);
+  color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
 
 #app {
+  /* Lado del panel con su marco: entra siempre entre el HUD y el piso. */
+  --board: min(94vw, calc(100vh - 176px), 740px);
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding: 24px;
+  gap: 18px;
+  padding: 14px 10px 22px;
 }
 
-/* --- HUD Top Bar --- */
-.hud-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* --- Fondo --- */
+.patio-wall {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-width: 480px;
-  margin-bottom: 20px;
-  padding: 14px 28px;
-  background: rgba(8, 12, 28, 0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+  height: 100%;
+}
+
+.patio-shade {
+  position: absolute;
+  top: -8%;
+  left: -6%;
+  width: 120%;
+  height: 120%;
+  mix-blend-mode: multiply;
+  opacity: 0.36;
   pointer-events: none;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-  transition: opacity 0.3s ease;
+  transform-origin: 40% -10%;
+  animation: shade-sway 13s ease-in-out infinite alternate;
+}
+
+@keyframes shade-sway {
+  from { transform: rotate(-0.7deg) translateX(-4px); }
+  to { transform: rotate(0.9deg) translateX(7px); }
+}
+
+/* --- Chapas esmaltadas del HUD --- */
+.hud-bar {
+  position: relative;
   z-index: 20;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
 }
 
 .hud-bar.hidden {
   display: none;
 }
 
-.hud-bar__moves,
-.hud-bar__size,
-.hud-bar__time {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  color: rgba(255, 255, 255, 0.6);
-  text-transform: uppercase;
-}
-
-.hud-bar__size {
-  color: #0ff8ff;
-  text-shadow: 0 0 8px rgba(15, 248, 255, 0.3);
-}
-
-/* --- Board Container --- */
-.board-wrapper {
-  position: relative;
-  width: 100%;
-  max-width: 480px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 10;
-}
-
-.puzzle-board {
-  --grid-size: 4;
-  position: relative;
-  width: clamp(280px, 85vw, 460px);
-  height: clamp(280px, 85vw, 460px);
-  background: rgba(10, 14, 30, 0.7);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(15, 248, 255, 0.15);
-  box-shadow: 
-    0 16px 40px rgba(0, 0, 0, 0.6), 
-    0 0 30px rgba(15, 248, 255, 0.05),
-    inset 0 0 20px rgba(15, 248, 255, 0.05);
-  border-radius: 20px;
-  overflow: hidden;
-  padding: 8px;
-}
-
-.puzzle-board.hidden {
-  display: none;
-}
-
-/* --- Background guide cells --- */
-.board-bg-cell {
-  position: absolute;
-  width: calc((100% - 16px) / var(--grid-size));
-  height: calc((100% - 16px) / var(--grid-size));
-  transform: translate3d(calc(var(--x) * 100%), calc(var(--y) * 100%), 0);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: clamp(16px, 5vw, 28px);
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.03);
-  user-select: none;
-  pointer-events: none;
-  box-sizing: border-box;
-  border: 1px dashed rgba(255, 255, 255, 0.02);
-  margin: 8px; /* Offset for board padding */
-}
-
-/* --- Puzzle Tiles --- */
-.puzzle-tile {
-  position: absolute;
-  width: calc((100% - 16px) / var(--grid-size));
-  height: calc((100% - 16px) / var(--grid-size));
-  transform: translate3d(calc(var(--x) * 100%), calc(var(--y) * 100%), 0);
-  transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1);
-  padding: 6px;
-  box-sizing: border-box;
-  cursor: pointer;
-  user-select: none;
-}
-
-.puzzle-tile-inner {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: clamp(20px, 6vw, 34px);
-  font-weight: 700;
-  color: #e5e7eb;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
-  transition: 
-    background 0.2s ease, 
-    border-color 0.2s ease, 
-    color 0.2s ease, 
-    box-shadow 0.2s ease,
-    transform 0.1s ease;
-}
-
-.puzzle-tile:hover .puzzle-tile-inner {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
-  border-color: rgba(255, 255, 255, 0.18);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
-}
-
-.puzzle-tile:active .puzzle-tile-inner {
-  transform: scale(0.96);
-}
-
-/* Correct Position Neon Glow */
-.puzzle-tile.is-correct .puzzle-tile-inner {
-  background: linear-gradient(135deg, rgba(15, 248, 255, 0.12) 0%, rgba(15, 248, 255, 0.02) 100%);
-  border-color: rgba(15, 248, 255, 0.4);
-  color: #0ff8ff;
-  text-shadow: 0 0 10px rgba(15, 248, 255, 0.5);
-  box-shadow: 
-    0 4px 15px rgba(15, 248, 255, 0.15),
-    inset 0 0 8px rgba(15, 248, 255, 0.08);
-}
-
-.puzzle-tile.is-correct:hover .puzzle-tile-inner {
-  background: linear-gradient(135deg, rgba(15, 248, 255, 0.18) 0%, rgba(15, 248, 255, 0.04) 100%);
-  border-color: rgba(15, 248, 255, 0.6);
-  box-shadow: 
-    0 6px 20px rgba(15, 248, 255, 0.25),
-    inset 0 0 8px rgba(15, 248, 255, 0.12);
-}
-
-/* --- Overlays (Start / Game Over) --- */
-.overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(4, 6, 16, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+.plate {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 32px;
+  gap: 2px;
+  min-width: 128px;
+  padding: 7px 16px 6px;
+  border-radius: 5px;
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 42%),
+    var(--glaze);
+  border: 2px solid var(--cobalt);
+  outline: 3px solid var(--glaze);
+  box-shadow:
+    inset 0 0 0 1.5px var(--glaze),
+    inset 0 0 0 2.5px rgba(16, 36, 107, 0.55),
+    0 4px 0 2px #b9ad94,
+    4px 9px 12px 2px rgba(64, 54, 84, 0.38);
+}
+
+.plate__label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  line-height: 1;
+  color: var(--cobalt);
+}
+
+.plate__value {
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* --- Panel --- */
+.board-wrapper {
+  position: relative;
+  z-index: 10;
+}
+
+.puzzle-frame {
+  position: relative;
+  width: var(--board);
+  height: var(--board);
+  border-radius: 4px;
+  box-shadow:
+    0 2px 2px rgba(40, 20, 10, 0.4),
+    7px 12px 16px rgba(70, 56, 90, 0.42),
+    18px 30px 46px rgba(70, 56, 90, 0.3);
+}
+
+.puzzle-frame.hidden {
+  display: none;
+}
+
+.puzzle-frame__wood {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.puzzle-board {
+  --grid-size: 4;
+  position: absolute;
+  inset: calc(var(--frame) * 100%);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.puzzle-board__mortar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* La madera tira sombra sobre el lecho y las fichas del borde. */
+.puzzle-board::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 3px 5px 8px rgba(30, 16, 8, 0.55), inset 0 0 2px rgba(30, 16, 8, 0.7);
+}
+
+/* --- Fichas --- */
+.puzzle-tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / var(--grid-size));
+  height: calc(100% / var(--grid-size));
+  transform: translate3d(calc(var(--x) * 100%), calc(var(--y) * 100%), 0);
+  /* Arranca con empuje y frena contra la vecina; el golpe lo da BoardView.knock. */
+  transition: transform 0.18s cubic-bezier(0.32, 0.28, 0.3, 1);
+  z-index: 2;
+}
+
+.puzzle-tile-inner {
+  position: absolute;
+  inset: 0;
+  border-radius: 5%;
+  /* Suelta: más chica, con junta alrededor, canto a la vista y sombra propia. */
+  scale: 0.935;
+  box-shadow:
+    0 0 0 1px rgba(120, 104, 78, 0.55),
+    0 3px 0 0 #cbbfa6,
+    0 4px 0 0 #8f7f63,
+    3px 8px 9px rgba(28, 20, 16, 0.55);
+  transition: scale 0.2s ease-out 0.1s, box-shadow 0.2s ease-out 0.1s;
+}
+
+.puzzle-tile-inner > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.tile-number,
+.tile-sprig {
+  transition: opacity 0.35s ease;
+}
+
+.tile-sprig {
+  opacity: 0;
+}
+
+/* Brillo del esmalte: filo de luz arriba, canto en sombra abajo y el reflejo de la ventana. */
+.tile-gloss {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 34% 16% at 25% 11%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(140deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 34%, rgba(20, 26, 70, 0) 68%, rgba(20, 26, 70, 0.14) 100%);
+  box-shadow:
+    inset 1.5px 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset -1.5px -2px 2px rgba(34, 40, 90, 0.34);
+}
+
+/* En su lugar: baja, crece hasta tocar a la vecina y le sale la ramita. */
+.puzzle-tile.is-correct {
+  z-index: 1;
+}
+
+.puzzle-tile.is-correct .puzzle-tile-inner {
+  scale: 0.994;
+  box-shadow:
+    0 0 0 1px rgba(120, 104, 78, 0.4),
+    0 1px 1px rgba(28, 20, 16, 0.4);
+}
+
+.puzzle-tile.is-correct .tile-sprig {
+  opacity: 1;
+  transition-delay: 0.12s;
+}
+
+@media (hover: hover) {
+  .puzzle-tile.is-movable {
+    cursor: pointer;
+  }
+
+  .puzzle-tile.is-movable:hover .tile-gloss {
+    background-color: rgba(255, 255, 255, 0.2);
+  }
+
+  .puzzle-tile.is-movable:hover .puzzle-tile-inner {
+    scale: 0.962;
+    transition-delay: 0s;
+  }
+}
+
+/* La pieza que falta: cae al ganar y los números se borran. */
+.puzzle-tile.is-missing {
+  display: none;
+}
+
+.is-complete .puzzle-tile:last-child .puzzle-tile-inner {
+  scale: 1;
+  animation: last-piece 0.3s cubic-bezier(0.5, 0, 0.9, 0.6) 0.2s backwards;
+}
+
+@keyframes last-piece {
+  from { opacity: 0; scale: 1.7; box-shadow: 20px 40px 30px rgba(28, 20, 16, 0.3); }
+  30% { opacity: 1; }
+  to { scale: 1; box-shadow: 0 0 0 1px rgba(120, 104, 78, 0.4), 0 1px 1px rgba(28, 20, 16, 0.4); }
+}
+
+.is-complete .tile-number,
+.is-complete .puzzle-tile.is-correct .tile-sprig {
+  opacity: 0;
+  transition-delay: 0.52s;
+}
+
+/* Un golpe de sol recorre el esmalte cuando el dibujo cierra. */
+.is-complete .puzzle-board::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 252, 232, 0.85) 50%, transparent 58%);
+  animation: glint 0.75s ease-in-out 0.55s both;
+}
+
+@keyframes glint {
+  from { transform: translateX(-75%); }
+  to { transform: translateX(75%); }
+}
+
+/* --- Pantallas (inicio / victoria) --- */
+.overlay {
+  position: absolute;
+  inset: 0;
   z-index: 40;
+  overflow: hidden auto;
+  display: flex;
+  padding: 54px 18px 26px;
   text-align: center;
-  transition: opacity 0.3s ease;
 }
 
 .overlay.hidden {
   display: none !important;
 }
 
+.overlay__panel {
+  display: none;
+}
+
+.overlay__content {
+  position: relative;
+  margin: auto;
+  width: 100%;
+  max-width: 600px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .overlay__title {
-  font-size: clamp(32px, 8vw, 52px);
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  font-size: clamp(34px, 5.2vw, 54px);
   font-weight: 700;
-  letter-spacing: 4px;
-  margin-bottom: 8px;
-  background: linear-gradient(135deg, #fff 30%, #0ff8ff 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-shadow: 0 10px 30px rgba(15, 248, 255, 0.25);
+  line-height: 1.05;
+  color: var(--ink);
+  padding: 7px;
+  margin-bottom: 20px;
+}
+
+/* El título son siete azulejos en su marco de madera. */
+.overlay:not(.overlay--victory) .overlay__title {
+  background: linear-gradient(180deg, #b98046, #7c4c24);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 228, 180, 0.6),
+    inset 0 -1.5px 1px rgba(30, 12, 2, 0.5),
+    5px 9px 14px rgba(70, 56, 90, 0.42);
+}
+
+.title-tile {
+  width: clamp(42px, 11.4vw, 76px);
+  aspect-ratio: 1;
+  border-radius: 4%;
+  box-shadow: inset 0 0 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(30, 12, 2, 0.6);
 }
 
 .overlay__subtitle {
-  font-size: 15px;
-  font-weight: 300;
-  letter-spacing: 1px;
-  color: rgba(255, 255, 255, 0.6);
-  margin-bottom: 28px;
-  max-width: 440px;
-  line-height: 1.5;
+  font-size: 19px;
+  line-height: 1.35;
+  margin-bottom: 20px;
+  text-wrap: balance;
 }
 
-.overlay__score {
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: #fff;
-  margin-bottom: 12px;
-  line-height: 1.6;
-}
-
-.overlay__rating {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  padding: 6px 18px;
-  border-radius: 9999px;
-  margin-bottom: 28px;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
-}
-
-.rating-divine {
-  background: linear-gradient(135deg, #0ff8ff, #8b5cf6);
-  color: #fff;
-  box-shadow: 0 0 20px rgba(15, 248, 255, 0.4);
-}
-
-.rating-ultra {
-  background: #0ea5e9;
-  color: #fff;
-  box-shadow: 0 0 20px rgba(14, 165, 233, 0.4);
-}
-
-.rating-fast {
-  background: #10b981;
-  color: #fff;
-  box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
-}
-
-.rating-average {
-  background: #f59e0b;
-  color: #fff;
-  box-shadow: 0 0 20px rgba(245, 158, 11, 0.4);
-}
-
-/* --- Size Selector --- */
+/* --- Selector de tamaño --- */
 .overlay__size-selector {
   display: flex;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 18px;
+  margin-bottom: 14px;
 }
 
 .size-btn {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: rgba(255, 255, 255, 0.7);
-  padding: 10px 22px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 1px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 7px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: linear-gradient(160deg, #d9c9a8, #b7a47e);
+  color: #3a2c14;
+  font: 700 18px/1 var(--serif);
+  font-variant-numeric: lining-nums;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 2px 4px 6px rgba(70, 56, 90, 0.35);
+  transition: translate 0.15s ease-out, box-shadow 0.15s ease-out, background 0.15s;
 }
 
-.size-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #fff;
+.size-btn__thumb {
+  width: clamp(80px, 24vw, 104px);
+  aspect-ratio: 1;
+  display: block;
+  box-shadow: 0 0 0 1px rgba(40, 24, 8, 0.5);
+  filter: saturate(0.55) opacity(0.72);
+  transition: filter 0.15s;
 }
 
+.size-btn:hover .size-btn__thumb,
+.size-btn.active .size-btn__thumb {
+  filter: none;
+}
+
+/* Elegido: marco de madera, más arriba y con el clavo de bronce. */
 .size-btn.active {
-  background: #0ff8ff;
-  border-color: #0ff8ff;
-  color: #040814;
-  box-shadow: 0 0 20px rgba(15, 248, 255, 0.4);
-  font-weight: 700;
+  translate: 0 -5px;
+  background: linear-gradient(160deg, #b98046, #744520);
+  color: #fff6de;
+  box-shadow: inset 0 1.5px 0 rgba(255, 228, 180, 0.65), 5px 12px 15px rgba(70, 56, 90, 0.45);
+}
+
+.size-btn.active::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff0bd, #d0a044 45%, #6d4712);
+  box-shadow: 1px 2px 3px rgba(30, 12, 2, 0.6);
+}
+
+.size-btn:focus-visible {
+  outline: 3px solid var(--cobalt);
+  outline-offset: 3px;
 }
 
 .overlay__bests {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 1.5px;
-  color: rgba(255, 255, 255, 0.5);
-  margin-bottom: 36px;
-  line-height: 1.6;
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  font-variant-numeric: lining-nums;
 }
 
 .overlay__hint {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 2px;
-  color: rgba(255, 255, 255, 0.4);
-  text-transform: uppercase;
+  font-size: 15px;
+  font-style: italic;
+  margin-bottom: 4px;
 }
 
-/* --- Countdown Overlay --- */
+.overlay .mg-ht {
+  --ht-accent: #3f74d6;
+}
+
+.overlay .mg-ht .mg-ht__card {
+  background: rgba(252, 249, 240, 0.86);
+  border: 1.5px solid rgba(36, 80, 176, 0.6);
+  border-radius: 5px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* --- Victoria --- */
+.overlay--victory {
+  --dock: min(44vw, 74vh, 560px);
+  animation: fade-in 0.4s ease-out;
+}
+
+.overlay--victory .overlay__panel {
+  --board: var(--dock);
+  display: block;
+  flex: none;
+  width: var(--dock);
+  height: var(--dock);
+  margin: auto 0 auto auto;
+}
+
+.overlay--victory .overlay__content {
+  margin: auto auto auto clamp(24px, 4vw, 64px);
+  max-width: 420px;
+  padding: 22px 24px 18px;
+  border-radius: 5px;
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 40%),
+    var(--glaze);
+  border: 2.5px solid var(--cobalt);
+  outline: 5px solid var(--glaze);
+  box-shadow:
+    inset 0 0 0 2px var(--glaze),
+    inset 0 0 0 3px rgba(16, 36, 107, 0.5),
+    0 7px 0 4px #b9ad94,
+    9px 18px 26px 4px rgba(64, 54, 84, 0.42);
+  animation: card-in 0.45s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes card-in {
+  from { translate: 40px 0; }
+}
+
+.overlay--victory .overlay__title {
+  margin-bottom: 2px;
+  padding: 0;
+  font-size: clamp(30px, 3.4vw, 42px);
+}
+
+.overlay--victory .overlay__subtitle {
+  font-size: 16.5px;
+  margin-bottom: 14px;
+}
+
+.overlay__score {
+  display: flex;
+  gap: 14px;
+  margin: 2px 0 14px;
+}
+
+.overlay__score .plate {
+  box-shadow: inset 0 0 0 1.5px var(--glaze), inset 0 0 0 2.5px rgba(16, 36, 107, 0.55), 2px 4px 7px rgba(64, 54, 84, 0.3);
+}
+
+.overlay__rating {
+  padding: 6px 18px;
+  margin-bottom: 10px;
+  background: var(--cobalt);
+  color: #fff;
+  font-size: 16.5px;
+  font-weight: 700;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.5px var(--cobalt), inset 0 0 0 2.5px rgba(255, 255, 255, 0.7);
+}
+
+.overlay--victory .overlay__bests {
+  font-size: 14.5px;
+}
+
+.overlay--victory .overlay__hint {
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+/* Ranking compartido sobre esmalte claro (el módulo nace para fondos oscuros). */
+.overlay .mg-lb { color: var(--ink); }
+.overlay .mg-lb__name { text-align: left; }
+.overlay .mg-lb__title { opacity: 1; letter-spacing: 0.3px; text-transform: none; font-weight: 700; font-size: 1rem; }
+.overlay .mg-lb__tab { border-color: var(--cobalt); border-radius: 3px; opacity: 1; }
+.overlay .mg-lb__tab[aria-pressed="true"] { background: var(--cobalt); border-color: var(--cobalt); color: #fff; }
+.overlay .mg-lb__status,
+.overlay .mg-lb__hint,
+.overlay .mg-lb__rank { opacity: 0.85; }
+.overlay .mg-lb__row { background: rgba(36, 80, 176, 0.07); border-radius: 3px; }
+.overlay .mg-lb__row--me { background: rgba(217, 150, 28, 0.24); box-shadow: 0 0 0 1.5px var(--ochre) inset; }
+.overlay .mg-lb__input { background: #fff; color: var(--ink); border-color: var(--cobalt); border-radius: 3px; }
+.overlay .mg-lb__input:focus { border-color: var(--ink); box-shadow: 0 0 0 2px rgba(36, 80, 176, 0.35); }
+.overlay .mg-lb__save { background: var(--cobalt); color: #fff; border-radius: 3px; }
+
+/* --- Cuenta regresiva --- */
 .countdown {
   position: absolute;
   inset: 0;
+  z-index: 45;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  z-index: 45;
-  font-size: 160px;
-  font-weight: 700;
-  letter-spacing: 4px;
-  color: #fff;
-  text-shadow: 0 0 40px rgba(15, 248, 255, 0.4), 0 10px 40px rgba(0, 0, 0, 0.6);
   opacity: 0;
+}
+
+.countdown__brush {
+  filter: drop-shadow(5px 9px 7px rgba(40, 34, 70, 0.45));
 }
 
 .countdown.is-shown {
@@ -346,9 +582,55 @@ body {
 }
 
 @keyframes countdown-pop {
-  0% { opacity: 0; transform: scale(0.3); }
-  25% { opacity: 1; transform: scale(1.1); }
+  0% { opacity: 0; transform: scale(0.5) rotate(-5deg); }
+  25% { opacity: 1; transform: scale(1.07); }
   45% { transform: scale(1); }
   85% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.2); }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+
+/* --- Angosto: las chapas bajan para dejarle la esquina al botón de menú --- */
+@media (max-width: 720px) {
+  #app {
+    --board: min(95vw, calc(100vh - 150px));
+    gap: 16px;
+    padding-top: 50px;
+  }
+
+  .hud-bar { gap: 10px; }
+  .plate { min-width: 104px; padding: 6px 10px 5px; }
+  .plate__value { font-size: 22px; }
+
+  .overlay--victory {
+    --dock: min(40vw, 22vh);
+    flex-direction: column;
+    align-items: center;
+    padding: 50px 14px 22px;
+  }
+
+  .overlay--victory .overlay__panel { margin: auto auto 16px; }
+  .overlay--victory .overlay__subtitle { display: none; }
+  .overlay__score { margin: 8px 0 10px; }
+  .overlay--victory .overlay__content { margin: 0 auto auto; padding: 16px 16px 14px; }
+  .overlay__title { margin-bottom: 16px; }
+  .overlay__subtitle { font-size: 17.5px; }
+}
+
+@media (max-height: 700px) {
+  .overlay { padding-top: 46px; padding-bottom: 14px; }
+  .overlay__title { margin-bottom: 10px; }
+  .overlay__subtitle { margin-bottom: 12px; font-size: 16px; }
+  .size-btn__thumb { width: 76px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .patio-shade,
+  .overlay--victory,
+  .overlay--victory .overlay__content,
+  .is-complete .puzzle-board::before,
+  .is-complete .puzzle-tile:last-child .puzzle-tile-inner {
+    animation: none;
+  }
+
+  .is-complete .puzzle-board::before { display: none; }
 }

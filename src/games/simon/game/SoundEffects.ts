@@ -39,8 +39,40 @@ export class SoundEffects {
     osc.stop(now + 0.05);
   }
 
-  /** Tono del pad al encenderse (en la secuencia o al tocarlo). */
+  /** Tono del pulsador al prenderse: zumbador de onda cuadrada por un parlante chico. */
   static playPad(index: number): void {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") ctx.resume();
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const body = ctx.createBiquadFilter();
+    const cone = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.connect(body);
+    body.connect(cone);
+    cone.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.type = "square";
+    osc.frequency.setValueAtTime(PAD_FREQS[index % PAD_FREQS.length], now);
+    body.type = "lowpass";
+    body.frequency.setValueAtTime(1500, now);
+    cone.type = "highpass";
+    cone.frequency.setValueAtTime(210, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.1, now + 0.008);
+    gain.gain.setValueAtTime(0.1, now + 0.16);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
+  /** Clac del pulsador al hacer tope. */
+  static playClick(): void {
     const ctx = getAudioContext();
     if (!ctx) return;
     if (ctx.state === "suspended") ctx.resume();
@@ -50,16 +82,13 @@ export class SoundEffects {
     const gain = ctx.createGain();
     osc.connect(gain);
     gain.connect(ctx.destination);
-
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(PAD_FREQS[index % PAD_FREQS.length], now);
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
-
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(1900, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.018);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
     osc.start(now);
-    osc.stop(now + 0.24);
+    osc.stop(now + 0.03);
   }
 
   /** Low buzz on a wrong pad. */

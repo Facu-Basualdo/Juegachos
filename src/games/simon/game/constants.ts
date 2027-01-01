@@ -18,6 +18,8 @@ export const FLASH_RATIO = 0.62;
 
 // Feedback breve al tocar un pad correcto durante la entrada.
 export const INPUT_FLASH_MS = 200;
+// Cuanto queda hundido el pulsador despues del toque (solo visual).
+export const PRESS_MS = 150;
 // Pausa entre completar una ronda y mostrar la siguiente.
 export const ROUND_GAP_MS = 650;
 // Al perder se ilumina el pad correcto este tiempo antes de tapar el tablero.
