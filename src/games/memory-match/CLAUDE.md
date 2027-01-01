@@ -11,9 +11,12 @@ Juego de memoria de pares con dos modos muy distintos sobre el mismo tablero DOM
 - `game/Game.ts` — estados `ready | countdown | playing | over`, countdown 3/2/1/YA compartido, modo solo completo, y delega el modo sala en `SharedMatch` al terminar el countdown.
 - `game/board.ts` — **logica pura y serializable** del tablero (sin DOM ni red): `MemoryState`, `applyFlip`, `skipTurn`, `canFlip`, `pairsOf`, `boardDimsFor`. Es el mismo estado que viaja a Postgres en modo sala; solo y sala comparten estas transiciones.
 - `game/sharedMatch.ts` — controlador del modo sala (ver abajo).
-- `game/Hud.ts` — DOM: overlays, countdown, grilla de cartas con flip 3D CSS, banner de turno y marcador de jugadores (chips con color por jugador).
-- `game/symbols.ts` — 18 figuras SVG inline + colores neon (sin emojis, regla del repo); color de jugador para los pares ganados.
-- `game/constants.ts`, `game/SoundEffects.ts` (Web Audio sintetizado: flip, par, fallo, victoria).
+- `game/Hud.ts` — DOM: portada (inicio / fin), libreta del modo solo, cartel de turno, marcador de jugadores y grilla de cartas con giro 3D CSS.
+- `game/figures.ts` — las 18 figuras (SVG en 100 x 100, sin `id` adentro porque cada una aparece dos veces). `game/cardArt.ts` — la estampa completa del frente, el dorso (una sola imagen de fondo compartida) y `figureOrder`.
+- `game/players.ts` — ficha esmaltada de cada jugador (color + dos iniciales; la propia lleva una estrella). `game/props.ts` — pocillo de cafe y abanico de la portada.
+- `game/constants.ts`, `game/SoundEffects.ts` (Web Audio sintetizado: roce de papel, campanita, golpe en la madera).
+
+La estetica ("El mazo de la abuela") esta en `DESIGN.md`.
 
 ## Modo sala: como sincroniza
 
@@ -35,5 +38,10 @@ Cableado estandar ademas del contrato minimo: usa el contexto extendido de `Room
 ## Gotchas
 
 - El modo sala reporta pares (`direction: "higher"`, usado por `rankRound`), pero el ranking solo se ordena por tiempo (menor mejor). Se resuelve con una **variante** "solo" que sobrescribe la direccion a `"lower"` via `variantDirection` en el `scoring` declarado en su `meta.ts`, y codifica tiempo + movimientos en un puntaje con `encodeTimeMoves` (de `scoring-core.ts`, compartido con sliding-puzzle). El puntaje base del juego nunca recibe envios del modo solo. Los pares de sala tampoco entran al ranking global: `scoring` declara `roomRanked: false` (y aunque no lo hiciera, `RoomMode` no registra una partida de un juego con variantes que no diga a que tablero va).
-- `renderCards` es declarativo (clases segun estado); el "mostrar dos cartas que no eran par" se logra con la lista temporal `holdUp` en el caller, no con estado en el Hud.
-- El tablero se dimensiona con `--cols` / `--rows` en CSS para que 6x6 no desborde en pantallas bajas.
+- `renderCards` es declarativo (clases segun estado); el "mostrar dos cartas que no eran par" se logra con la lista temporal `holdUp` en el caller, no con estado en el Hud. El caller la pasa tambien como `missed`, solo para el cabeceo de "no". En la sala pasa ademas `names` + `meIdx`, con los que cada carta ganada lleva el marco y la ficha de su dueno.
+- **Las figuras rotan por partida.** `figureOrder(cards)` deriva una permutacion de las 18 figuras a partir de la mezcla: con 8 pares no salen siempre las mismas 8, y en la sala todos ven las mismas porque comparten `cards`. No se guarda en ningun lado ni toca el estado compartido.
+- **Dos animaciones iguales con distinto nombre** (`lift-up` / `lift-down`, `shadow-up` / `shadow-down`): cambiar de una a otra con `is-up` es lo que vuelve a correr el salto en cada giro. `card-deal` tiene que seguir primera en las dos listas; si se la saca de una, la carta se reparte de nuevo al darse vuelta.
+- El giro dura 340 ms, lo mismo que antes, y el clic va en `.card`, que no se mueve ni gira: las animaciones no atrasan ni corren la zona tactil.
+- **La carta mide lo que entra** (`--cw` en `.memory-board`): `.board-wrapper` es un contenedor `size` y la cuenta usa `cqw` / `cqh`, asi 4x4 y 6x6 entran igual en escritorio, celu parado y acostado sin numeros magicos por tamanio. En cartas chicas la figura crece y el nombre se oculta (`@container`).
+- En el fin del modo solo la mesa queda a la vista y la portada entra 0,75 s despues, para que se vea el ultimo par; durante ese rato no recibe toques.
+- `setSoloStats` se llama en cada cuadro: `Stat.set` no toca el DOM si el texto no cambio.

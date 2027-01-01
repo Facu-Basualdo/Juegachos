@@ -1,0 +1,206 @@
+/* Pagina privada /reportes/. El resto (barra, .page, .fbp-send) sale de src/style.css. */
+.rep {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-bottom: 64px;
+}
+
+.rep-title {
+  font-size: clamp(32px, 5vw, 48px);
+  font-weight: 900;
+  letter-spacing: -1.5px;
+}
+
+.rep-status {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.rep-head,
+.rep-head__actions,
+.rep-filters,
+.rep-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rep-head {
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.rep-btn,
+.rep-pill,
+.rep-select {
+  min-height: 38px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #efeee6;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.rep-select {
+  max-width: 100%;
+}
+
+.rep-btn:hover,
+.rep-pill:hover,
+.rep-pill[aria-pressed="true"] {
+  color: #efeee6;
+  background: var(--ink);
+}
+
+.rep :focus-visible {
+  outline: 3px solid #12b5a6;
+  outline-offset: 2px;
+}
+
+.rep-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: 24px;
+}
+
+.rep-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.rep-more {
+  justify-self: center;
+}
+
+.rep-card,
+.rep-votes,
+.rep-gate {
+  padding: 16px 18px;
+  background: #efeee6;
+  border: 2px solid var(--ink);
+  border-radius: var(--card-radius);
+}
+
+.rep-card__cover {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 7px;
+}
+
+.rep-card__time {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.rep-card__text {
+  margin: 12px 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rep-card__contact {
+  margin-bottom: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.rep-card__meta {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.rep-kind {
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  background: #d6d3bd;
+  border-radius: 999px;
+}
+
+.rep-kind--bug {
+  color: #ffffff;
+  background: #b3261e;
+}
+
+.rep-kind--idea {
+  background: #f4c542;
+}
+
+.rep-kind--game {
+  background: #7fd6cc;
+}
+
+.rep-votes__title {
+  margin-bottom: 10px;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.rep-votes table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rep-votes th,
+.rep-votes td {
+  padding: 6px 4px;
+  text-align: right;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.14);
+}
+
+.rep-votes th:first-child,
+.rep-votes td:first-child {
+  text-align: left;
+  font-weight: 700;
+}
+
+.rep-gate {
+  display: grid;
+  gap: 14px;
+  max-width: 440px;
+  margin: 6vh auto 0;
+  padding: 26px;
+}
+
+.rep-gate__input {
+  width: 100%;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: #ffffff;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+}
+
+.rep-gate__error {
+  font-weight: 700;
+  color: #b3261e;
+}
+
+.rep-gate__error:empty {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .rep-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

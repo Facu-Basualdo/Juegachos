@@ -1,6 +1,6 @@
 import { initRoomMode, isRoomMode } from "../../../shared/room/roomMode";
 import { isGameServerConfigured, resolveGameServerUrl } from "../../../shared/server-status";
-import { COUNTDOWN_LABELS, COUNTDOWN_STEP } from "./constants";
+import { COUNTDOWN_LABELS, COUNTDOWN_STEP, FINAL_BOARD_MS } from "./constants";
 import { devRoom, type RoomLink } from "./devRoom";
 import { Hud } from "./Hud";
 import { SocketTransport } from "./SocketTransport";
@@ -72,7 +72,7 @@ export class Game {
   // ---------- Countdown ----------
 
   private beginCountdown(): void {
-    if (this.state === "countdown" || this.state === "playing") return;
+    if (this.state === "countdown" || this.state === "playing" || this.state === "over") return;
     this.state = "countdown";
     this.lastCountdownIndex = -1;
     this.prevPhase = null;
@@ -81,6 +81,11 @@ export class Game {
 
     let i = 0;
     const step = () => {
+      // Volvio (F5) con el partido ya terminado: el final ya esta en pantalla.
+      if (this.state === "over") {
+        this.hud.showCountdown(null);
+        return;
+      }
       if (i >= COUNTDOWN_LABELS.length) {
         this.hud.showCountdown(null);
         this.startPlaying();
@@ -189,16 +194,24 @@ export class Game {
     if (place === 1) SoundEffects.playWin();
     else SoundEffects.playLose();
 
-    // Puntaje placement-based (mayor = mejor). El RoomOverlay toma la pantalla con el
-    // resultado de la ronda.
-    // El puesto va aparte al ranking global, que en este juego cuenta victorias
-    // (el que no figura en el ranking, p.ej. entro tarde, no suma).
-    if (this.room) {
-      this.room.reportScore(
-        Math.max(0, result.ranking.length - place),
-        mine ? { place, players: result.ranking.length } : { ranked: false },
-      );
-    }
+    // El veredicto del partido (quien gano y por que) se ve en la pantalla del juego
+    // antes de reportar: al reportar, el RoomOverlay toma la pantalla con el puntaje de
+    // sala, que no muestra los puntos de Impostor. Todos reciben el gameover a la vez,
+    // asi que la ronda se cierra igual de pareja, solo `FINAL_BOARD_MS` mas tarde.
+    this.hud.showCountdown(null);
+    this.hud.renderFinal(result, me);
+    window.setTimeout(() => this.report(result, place, !!mine), FINAL_BOARD_MS);
+  }
+
+  /** Puntaje placement-based (mayor = mejor). El puesto va aparte al ranking global, que
+   *  en este juego cuenta victorias (el que no figura en el ranking, p.ej. entro tarde,
+   *  no suma). */
+  private report(result: ImGameover, place: number, ranked: boolean): void {
+    if (!this.room) return;
+    this.room.reportScore(
+      Math.max(0, result.ranking.length - place),
+      ranked ? { place, players: result.ranking.length } : { ranked: false },
+    );
   }
 
   /** Puntaje en vivo para el parcial por timeout de Supabase (rara vez se usa: el server

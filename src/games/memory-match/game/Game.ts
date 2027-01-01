@@ -81,7 +81,7 @@ export class Game {
     this.hud.showCountdown(COUNTDOWN_LABELS[0]);
 
     if (this.room) {
-      this.hud.setTurnText("");
+      this.hud.setTurnText(null);
     } else {
       this.moves = 0;
       this.elapsed = 0;
@@ -153,7 +153,7 @@ export class Game {
         state.matchedBy[i] !== null || state.flipped.includes(i) || this.holdUp.includes(i),
     );
     const owners = state.matchedBy.map((owner) => (owner === null ? null : 0));
-    this.hud.renderCards(faceUp, owners);
+    this.hud.renderCards(faceUp, owners, { missed: this.holdUp });
     this.hud.setSoloStats(this.moves, pairsOf(state, SOLO_PLAYER), SOLO_DIMS.pairs, this.elapsed);
   }
 

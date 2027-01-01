@@ -1,3 +1,11 @@
+:root {
+  --sign: Impact, Haettenschweiler, "Arial Narrow Bold", "Roboto Condensed", sans-serif-condensed, sans-serif;
+  --ink: #17122b;
+  --lime: #f3e6c8;
+  --sodium: #ffb65c;
+  --ball: #ff8a3c;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -9,73 +17,101 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0c1019;
-  font-family: "Courier New", Courier, monospace, sans-serif;
-  color: #fff;
+  background: #0a1024;
+  font-family: "Trebuchet MS", "Segoe UI", Roboto, sans-serif;
+  color: var(--lime);
   user-select: none;
   -webkit-user-select: none;
 }
 
 #app {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: fixed;
+  inset: 0;
 }
 
 .game-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
   touch-action: none;
-  border-radius: 10px;
-  box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
 }
 
-/* HUD */
+/* Tablero: una chapa atornillada arriba a la derecha. */
 .hud {
   position: absolute;
-  top: 20px;
-  right: 20px;
+  top: 16px;
+  right: 16px;
   z-index: 10;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  min-width: 96px;
+  padding: 6px 14px 9px;
+  text-align: center;
   pointer-events: none;
-  gap: 4px;
+  font-family: var(--sign);
+  background: linear-gradient(#2a2450, #1b1638);
+  border: 3px solid var(--ink);
+  outline: 2px solid rgba(243, 230, 200, 0.75);
+  outline-offset: -7px;
+  border-radius: 4px;
+  box-shadow: 4px 5px 0 rgba(10, 8, 30, 0.55);
 }
 
 .hud__score {
-  font-size: 34px;
-  font-weight: bold;
-  color: #ff7a45;
-  text-shadow: 0 0 10px rgba(255, 122, 69, 0.8);
-  letter-spacing: 1px;
+  font-size: 50px;
+  line-height: 1.08;
+  color: #ffd98c;
+  font-variant-numeric: tabular-nums;
 }
 
 .hud__best {
-  font-size: 12px;
-  letter-spacing: 2px;
-  color: #ffc9a3;
-  text-shadow: 0 0 5px rgba(255, 201, 163, 0.5);
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #cfc3e0;
 }
 
-/* Overlay (start / game over) */
+.hud__streak {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  padding: 2px 9px;
+  font-size: 19px;
+  white-space: nowrap;
+  color: #fff3d6;
+  background: color-mix(in srgb, #e9491f calc(var(--heat, 0) * 100%), #b5632a);
+  border: 3px solid var(--ink);
+  transform: rotate(-3deg);
+}
+
+.hud__streak:empty {
+  display: none;
+}
+
+.hud .is-hit {
+  animation: hit 0.32s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes hit {
+  0% { scale: 1.45; }
+  100% { scale: 1; }
+}
+
+/* Inicio y game over: la cancha se sigue viendo atras. */
 .overlay {
   position: absolute;
   inset: 0;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 20px;
-  background: radial-gradient(circle, rgba(12, 16, 25, 0.7) 0%, rgba(4, 6, 10, 0.95) 100%);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  justify-content: safe center;
+  gap: 12px;
+  padding: 64px 20px 24px;
   text-align: center;
-  z-index: 20;
-  transition: opacity 0.4s ease, visibility 0.4s;
-  padding: 24px;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse 430px 75% at 50% 50%, rgba(12, 10, 36, 0.86) 30%, rgba(12, 10, 36, 0.5) 75%, rgba(12, 10, 36, 0.28));
+  transition: opacity 0.3s ease, visibility 0.3s;
 }
 
 .overlay.hidden {
@@ -84,99 +120,90 @@ body {
   pointer-events: none;
 }
 
+/* Letra de paredon: cal con sombra de pintura corrida. */
 .overlay__title {
-  font-size: 46px;
-  font-weight: 900;
-  letter-spacing: 6px;
-  color: #ff7a45;
-  text-shadow: 0 0 10px rgba(255, 122, 69, 0.8), 0 0 20px rgba(255, 122, 69, 0.4);
-  animation: title-pulse 2s infinite ease-in-out;
+  font-family: var(--sign);
+  font-size: clamp(58px, 17vw, 96px);
+  line-height: 0.95;
+  color: var(--lime);
+  letter-spacing: 1px;
+  transform: rotate(-3deg);
+  text-shadow: 3px 3px 0 #e2532b, 6px 6px 0 #2f6288, 9px 10px 0 var(--ink);
+}
+
+.overlay--over .overlay__title {
+  font-size: clamp(42px, 12vw, 76px);
 }
 
 .overlay__subtitle {
-  font-size: 15px;
-  letter-spacing: 3px;
-  color: #ffffff;
-  opacity: 0.9;
-  text-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
-  margin-bottom: 8px;
+  font-size: 16px;
+  color: #d8cde6;
+  margin: 8px 0 2px;
 }
 
 .overlay__score {
-  font-size: 20px;
-  letter-spacing: 2px;
-  color: #ffc9a3;
-  text-shadow: 0 0 10px rgba(255, 201, 163, 0.6);
+  font-size: 16px;
+  color: #ffd98c;
+}
+
+.overlay__score:empty {
+  display: none;
 }
 
 .overlay__score-big {
-  font-size: 28px;
-  font-weight: bold;
-  color: #ff7a45;
-  text-shadow: 0 0 10px rgba(255, 122, 69, 0.8);
-}
-
-.overlay__hint {
-  font-size: 13px;
-  letter-spacing: 1px;
-  color: #a99286;
-  margin-top: 16px;
-  line-height: 1.6;
-}
-
-.overlay__hint-keys {
-  color: #ff7a45;
-  border: 1px solid rgba(255, 122, 69, 0.3);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  margin: 0 2px;
-  background: rgba(255, 122, 69, 0.05);
+  display: block;
+  font-family: var(--sign);
+  font-size: 76px;
+  line-height: 1.1;
+  color: #fff;
+  text-shadow: 3px 4px 0 var(--ink);
 }
 
 .overlay__btn {
-  background: transparent;
-  border: 2px solid #ff7a45;
-  color: #ff7a45;
-  font-family: inherit;
-  font-size: 18px;
-  font-weight: bold;
-  letter-spacing: 3px;
-  padding: 12px 28px;
-  cursor: pointer;
+  font-family: var(--sign);
+  font-size: 25px;
+  letter-spacing: 1px;
+  padding: 9px 34px 11px;
+  color: var(--ink);
+  background: var(--sodium);
+  border: 3px solid var(--ink);
   border-radius: 4px;
-  text-transform: uppercase;
-  text-shadow: 0 0 5px rgba(255, 122, 69, 0.5);
-  box-shadow: 0 0 10px rgba(255, 122, 69, 0.2);
-  transition: all 0.2s ease-in-out;
+  box-shadow: 4px 5px 0 var(--ink);
+  cursor: pointer;
   pointer-events: auto;
 }
 
 .overlay__btn:hover {
-  background: #ff7a45;
-  color: #1a0e06;
-  text-shadow: none;
-  box-shadow: 0 0 20px rgba(255, 122, 69, 0.6);
-  transform: translateY(-2px);
+  background: #ffcd85;
 }
 
 .overlay__btn:active {
-  transform: translateY(1px);
+  transform: translate(3px, 4px);
+  box-shadow: 1px 1px 0 var(--ink);
 }
 
-/* Countdown */
+.overlay__btn:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.overlay__hint {
+  font-size: 13px;
+  color: #b7abc9;
+}
+
 .countdown {
   position: absolute;
   inset: 0;
+  z-index: 25;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  z-index: 25;
-  font-size: 160px;
-  font-weight: 900;
-  color: #ff7a45;
-  text-shadow: 0 0 20px rgba(255, 122, 69, 0.8), 0 0 40px rgba(255, 122, 69, 0.4);
+  font-family: var(--sign);
+  font-size: clamp(150px, 42vw, 230px);
+  color: var(--lime);
+  text-shadow: 5px 5px 0 #e2532b, 10px 11px 0 var(--ink);
   opacity: 0;
 }
 
@@ -185,14 +212,24 @@ body {
 }
 
 @keyframes countdown-pop {
-  0% { opacity: 0; transform: scale(0.3) rotate(-15deg); }
-  25% { opacity: 1; transform: scale(1.1) rotate(5deg); }
-  45% { transform: scale(1) rotate(0deg); }
-  80% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.3); }
+  0% { opacity: 0; transform: scale(0.4) rotate(-12deg); }
+  25% { opacity: 1; transform: scale(1.08) rotate(-2deg); }
+  45%, 80% { opacity: 1; transform: scale(1) rotate(-3deg); }
+  100% { opacity: 0; transform: scale(1.25) rotate(-3deg); }
 }
 
-@keyframes title-pulse {
-  0%, 100% { text-shadow: 0 0 10px rgba(255, 122, 69, 0.8), 0 0 20px rgba(255, 122, 69, 0.4); }
-  50% { text-shadow: 0 0 20px rgba(255, 122, 69, 1), 0 0 35px rgba(255, 122, 69, 0.7); }
+@media (max-width: 480px) {
+  .hud {
+    top: 10px;
+    right: 22px;
+  }
+  .hud__score {
+    font-size: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud .is-hit {
+    animation: none;
+  }
 }

@@ -4,7 +4,7 @@ import { type GameScoring, formatTimeMoves } from "../../shared/scoring-core";
 export const meta: GameEntry = {
   id: "sliding-puzzle",
   title: "Numerix",
-  description: "Ordena los numeros deslizando filas o columnas completas hacia el espacio vacio.",
+  description: "Ordená los números deslizando filas o columnas completas hacia el espacio vacío.",
   path: "/games/sliding-puzzle/",
   controls: "Flechas, clic o deslizá para mover la fila o columna hacia el hueco.",
   howTo: {
@@ -13,7 +13,7 @@ export const meta: GameEntry = {
       { title: "Deslizar", icons: ["arrows", "click", "swipe"] },
     ],
   },
-  accent: "#0ff8ff",
+  accent: "#3f74d6",
   category: "Puzzle",
   order: 80,
   added: "2026-07-03",

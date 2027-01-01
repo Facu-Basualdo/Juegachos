@@ -1,18 +1,18 @@
 import type { GameEntry } from "../../games";
+import type { GameScoring } from "../../shared/scoring-core";
 
 export const meta: GameEntry = {
   id: "ring-runner",
   title: "Ring Runner",
-  description: "Un punto gira por un anillo blanco con una zona negra. Toca justo cuando el punto la cruza: cada acierto la achica y acelera el punto.",
+  description:
+    "La aguja de un reloj gira sin parar: tocá justo cuando cruza la ventana. Cada tanto se abre otra complicación: ventanas que se mueven, topes que la hacen rebotar y una segunda esfera.",
   path: "/games/ring-runner/",
-  controls: "Espacio, clic o toca cuando el punto pase por la zona negra.",
+  controls: "Espacio, clic o toque cuando la aguja pase por la ventana. El centro rojo vale más.",
   howTo: {
-    intro: "Tocá justo cuando el punto pasa por la zona negra: cada acierto la achica y lo acelera.",
-    actions: [
-      { title: "Tocar", icons: ["space", "click", "tap"] },
-    ],
+    intro: "Tocá cuando la aguja pasa por la ventana clara. El centro rojo vale doble.",
+    actions: [{ title: "Tocar", icons: ["space", "click", "tap"] }],
   },
-  accent: "#00f3ff",
+  accent: "#c69a52",
   category: "Precisión",
   order: 340,
   added: "2026-07-06",
@@ -20,3 +20,5 @@ export const meta: GameEntry = {
 
   roomTimeLimitSec: 180,
 };
+
+export const scoring: GameScoring = { direction: "higher", season: "2" };

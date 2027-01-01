@@ -385,6 +385,38 @@ export interface CrServerToClient {
   "cr:map": (msg: { m: number }) => void;
 }
 
+/* ===================== CANNON DODGE (namespace /cannondodge) ===================== */
+
+/**
+ * Contrato de mensajes de Cannon Dodge (namespace `/cannondodge`). RELAY como Neon
+ * Drift: cada cliente simula la misma isla por semilla y solo difunde su pirata. El
+ * server recuerda la ultima posicion de cada uno en la ronda para el que llega o
+ * reconecta. Se duplica en `src/games/cannon-dodge/game/DodgeTransport.ts`.
+ */
+export interface CdPos {
+  /** Nickname del emisor (lo pone el server, no el cliente). */
+  p: string;
+  x: number;
+  y: number;
+  /** Hacia donde mira, en radianes. */
+  a: number;
+  /** False desde que lo hundieron (se dibuja como naufragio). */
+  alive: boolean;
+}
+
+/** Cliente -> Server. */
+export interface CdClientToServer {
+  /** `round` scopea el estado: una ronda nueva descarta las posiciones de la anterior. */
+  "cd:join": (msg: { code: string; nickname: string; roster: string[]; round: number }) => void;
+  /** Posicion propia (sin `p`: lo estampa el server). */
+  "cd:pos": (msg: Omit<CdPos, "p">) => void;
+}
+
+/** Server -> Cliente. */
+export interface CdServerToClient {
+  "cd:pos": (msg: CdPos) => void;
+}
+
 /* ========================== IMPOSTOR (namespace /impostor) ========================== */
 
 /**
@@ -472,8 +504,19 @@ export interface ImState {
 }
 
 export interface ImGameover {
-  /** `place` compartido en los empates (1, 1, 3). */
-  ranking: { nickname: string; place: number; total: number }[];
+  /**
+   * Ordenado por puesto. Desempate: total, despues mas `saw`, despues menos `caught`;
+   * si coinciden las tres cosas el `place` se comparte (1, 1, 3).
+   */
+  ranking: {
+    nickname: string;
+    place: number;
+    total: number;
+    /** Rondas en que, siendo inocente, voto a un impostor ("lo vio"). */
+    saw: number;
+    /** Veces que lo descubrieron siendo impostor y no adivino la palabra. */
+    caught: number;
+  }[];
 }
 
 /** Motivo de rechazo de una pista, para mostrarselo al que la escribio. */

@@ -1,13 +1,13 @@
 import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
+import type { CupAnchor } from "./TableScene";
 
 export class Hud {
   private readonly hudBar: HTMLDivElement;
   private readonly levelEl: HTMLDivElement;
 
-  private readonly boardEl: HTMLDivElement;
-  private readonly cupsContainerEl: HTMLDivElement;
-  private readonly coinEl: HTMLDivElement;
+  /** Nombres de quien eligio cada vaso (revelado de sala), una columna por vaso. */
+  private readonly tagsEl: HTMLDivElement;
 
   private readonly overlayEl: HTMLDivElement;
   private readonly titleEl: HTMLDivElement;
@@ -21,8 +21,6 @@ export class Hud {
 
   private readonly leaderboard = new LeaderboardPanel();
 
-  private ghostEl: HTMLDivElement | null = null;
-
   constructor(container: HTMLElement) {
     // 1. HUD top bar
     this.hudBar = document.createElement("div");
@@ -30,22 +28,13 @@ export class Hud {
 
     this.levelEl = document.createElement("div");
     this.levelEl.className = "hud-bar__level";
-    this.levelEl.textContent = "NIVEL: 1";
+    this.levelEl.textContent = "Nivel 1";
 
     this.hudBar.append(this.levelEl);
 
-    // 2. Main Board
-    this.boardEl = document.createElement("div");
-    this.boardEl.className = "board";
-
-    this.coinEl = document.createElement("div");
-    this.coinEl.className = "coin hidden";
-    this.coinEl.innerHTML = `<div class="coin-inner"></div>`;
-
-    this.cupsContainerEl = document.createElement("div");
-    this.cupsContainerEl.className = "cups-container";
-
-    this.boardEl.append(this.coinEl, this.cupsContainerEl);
+    // 2. Nombres debajo de los vasos
+    this.tagsEl = document.createElement("div");
+    this.tagsEl.className = "cup-tags";
 
     // 3. Start/Game Over Overlay
     this.overlayEl = document.createElement("div");
@@ -83,7 +72,7 @@ export class Hud {
 
     container.append(
       this.hudBar,
-      this.boardEl,
+      this.tagsEl,
       this.overlayEl,
       this.countdownEl,
       this.multiplayerStatusEl,
@@ -95,34 +84,25 @@ export class Hud {
     return this.overlayEl;
   }
 
-  get cupsContainer(): HTMLDivElement {
-    return this.cupsContainerEl;
-  }
-
-  get coin(): HTMLDivElement {
-    return this.coinEl;
-  }
-
   showStart(best: number | null): void {
     this.overlayEl.classList.remove("hidden");
     this.hudBar.classList.add("hidden");
     this.multiplayerStatusEl.classList.add("hidden");
-    this.clearBoard();
-    this.clearGhost();
+    this.clearCupTags();
 
-    this.titleEl.textContent = "EL TRILE";
+    this.titleEl.textContent = "El Trile";
     this.subtitleEl.textContent =
-      "Sigue el movimiento de los vasos. Cuando se detengan, selecciona el que tiene la moneda oculta. ¡La velocidad, el número de pases y la cantidad de vasos aumentan en cada nivel!";
+      "Mirá bien dónde queda la moneda, no le saques los ojos de encima y elegí el vaso cuando frenen.";
 
     if (best !== null) {
-      this.scoreLineEl.textContent = `MEJOR NIVEL: ${best}`;
+      this.scoreLineEl.textContent = `Tu mejor: nivel ${best}`;
       this.scoreLineEl.style.display = "block";
     } else {
       this.scoreLineEl.textContent = "";
       this.scoreLineEl.style.display = "none";
     }
 
-    this.hintEl.textContent = "presiona ENTER o toca para comenzar";
+    this.hintEl.textContent = "Tocá la pantalla o presioná ENTER";
     this.leaderboard.clear();
   }
 
@@ -130,17 +110,17 @@ export class Hud {
     this.overlayEl.classList.remove("hidden");
     this.hudBar.classList.add("hidden");
     this.multiplayerStatusEl.classList.add("hidden");
-    this.clearGhost();
+    this.clearCupTags();
 
-    this.titleEl.textContent = isNewBest ? "NUEVO RECORD" : "FIN DE LA PARTIDA";
-    this.subtitleEl.textContent = "¡Buen intento! Tu concentración mejorará con la práctica.";
+    this.titleEl.textContent = isNewBest ? "Nuevo récord" : "Te la hicieron";
+    this.subtitleEl.textContent = isNewBest ? "Nunca habías llegado tan lejos." : "La moneda estaba en otro vaso.";
 
     this.scoreLineEl.style.display = "block";
-    this.scoreLineEl.textContent = `NIVEL ALCANZADO: ${score}`;
+    this.scoreLineEl.textContent = `Llegaste al nivel ${score}`;
 
     this.hintEl.textContent = roomMode
-      ? `mejor nivel: ${best}`
-      : `presiona ENTER o toca para volver a jugar - mejor nivel: ${best}`;
+      ? `Tu mejor: nivel ${best}`
+      : `Tu mejor: nivel ${best}. Tocá o presioná ENTER para jugar de nuevo`;
   }
 
   showRanking(gameId: string, score: number): void {
@@ -166,69 +146,41 @@ export class Hud {
     this.countdownEl.classList.add("is-shown");
   }
 
-  clearBoard(): void {
-    this.cupsContainerEl.innerHTML = "";
-    this.coinEl.classList.add("hidden");
+  showCupTags(bySlot: Map<number, string[]>, me: string, anchors: CupAnchor[]): void {
+    this.clearCupTags();
+    for (const [slot, names] of bySlot) {
+      if (names.length === 0) continue;
+      const column = document.createElement("div");
+      column.className = "cup-tags__column";
+      column.dataset.slot = String(slot);
+      for (const name of names) {
+        const tag = document.createElement("div");
+        tag.className = `player-tag ${name === me ? "me" : ""}`;
+        tag.textContent = name;
+        column.append(tag);
+      }
+      this.tagsEl.append(column);
+    }
+    this.placeCupTags(anchors);
   }
 
-  /**
-   * Snapshot the current cups as a ghost layer that stays on screen while the
-   * board is rebuilt, so the outgoing and incoming rounds crossfade with no
-   * blank frame. No-ops when the board is empty (e.g. the first level).
-   */
-  beginCrossfade(): void {
-    this.clearGhost();
-
-    if (this.cupsContainerEl.children.length === 0) return;
-
-    const boardRect = this.boardEl.getBoundingClientRect();
-    const rect = this.cupsContainerEl.getBoundingClientRect();
-
-    const ghost = this.cupsContainerEl.cloneNode(true) as HTMLDivElement;
-    ghost.classList.add("board-ghost");
-    ghost.classList.remove("board-faded");
-    ghost.style.position = "absolute";
-    ghost.style.left = `${rect.left - boardRect.left}px`;
-    ghost.style.top = `${rect.top - boardRect.top}px`;
-    ghost.style.width = `${rect.width}px`;
-    ghost.style.height = `${rect.height}px`;
-
-    this.boardEl.append(ghost);
-    this.ghostEl = ghost;
-  }
-
-  /** Mark a freshly built board as hidden so it can be faded in. */
-  hideBoardForFade(): void {
-    this.cupsContainerEl.classList.add("board-faded");
-    this.coinEl.classList.add("board-faded");
-  }
-
-  /** Fade the new board in and, if present, crossfade the ghost snapshot out. */
-  revealBoard(): void {
-    // Flush the faded (opacity 0) state before clearing it, otherwise adding and
-    // removing the class in the same tick cancels out and the fade never runs.
-    void this.cupsContainerEl.offsetWidth;
-    this.cupsContainerEl.classList.remove("board-faded");
-    this.coinEl.classList.remove("board-faded");
-
-    const ghost = this.ghostEl;
-    if (ghost) {
-      this.ghostEl = null;
-      ghost.classList.add("board-faded");
-      setTimeout(() => ghost.remove(), 400);
+  /** Cuelga cada columna debajo de su vaso; se repite al cambiar el tamanio de la ventana. */
+  placeCupTags(anchors: CupAnchor[]): void {
+    for (const column of Array.from(this.tagsEl.children) as HTMLElement[]) {
+      const a = anchors.find((c) => String(c.slot) === column.dataset.slot);
+      if (!a) continue;
+      column.style.left = `${a.x}px`;
+      column.style.top = `${a.y + 12}px`;
+      column.style.maxWidth = `${a.width - 4}px`;
     }
   }
 
-  /** Remove any lingering ghost snapshot immediately. */
-  private clearGhost(): void {
-    if (this.ghostEl) {
-      this.ghostEl.remove();
-      this.ghostEl = null;
-    }
+  clearCupTags(): void {
+    this.tagsEl.innerHTML = "";
   }
 
   updateStats(level: number): void {
-    this.levelEl.textContent = `NIVEL: ${level}`;
+    this.levelEl.textContent = `Nivel ${level}`;
   }
 
   /** Update multiplayer choice waiting screen status */
@@ -245,8 +197,8 @@ export class Hud {
     const title = document.createElement("div");
     title.className = "multiplayer-status__title";
     title.textContent = isMeSurviving
-      ? "Elige tu vaso..."
-      : "Eliminado - Observando a los sobrevivientes...";
+      ? "Elegí tu vaso"
+      : "Quedaste afuera: mirá a los que siguen";
     this.multiplayerStatusEl.append(title);
 
     const list = document.createElement("div");
@@ -270,7 +222,7 @@ export class Hud {
 
       item.className = `multiplayer-status__item ${borderClass} ${player === me ? "me" : ""}`;
       item.innerHTML = `
-        <span class="player-name">${player === me ? `${player} (Tú)` : player}</span>
+        <span class="player-name">${player === me ? `${player} (vos)` : player}</span>
         <span class="status-indicator">${statusText}</span>
       `;
       list.append(item);
@@ -291,6 +243,6 @@ export class Hud {
     }
     this.selectTimerEl.classList.remove("hidden");
     this.selectTimerEl.classList.toggle("is-urgent", seconds <= 3);
-    this.selectTimerEl.textContent = `Elegi tu vaso: ${seconds}s`;
+    this.selectTimerEl.textContent = `Elegí tu vaso: ${seconds}s`;
   }
 }

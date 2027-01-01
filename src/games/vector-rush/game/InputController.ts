@@ -6,6 +6,7 @@ export class InputController {
   private upHeld = false;
   private downHeld = false;
   private pointerActive = false;
+  private pointerId = -1;
   private pointerX = 0;
   private pointerY = 0;
 
@@ -17,6 +18,7 @@ export class InputController {
     window.addEventListener("pointermove", this.onPointerDrag);
     window.addEventListener("pointerup", this.onPointerUp);
     window.addEventListener("pointercancel", this.onPointerUp);
+    window.addEventListener("blur", this.onBlur);
   }
 
   /** Horizontal steering, -1 (left) .. 1 (right). */
@@ -40,6 +42,7 @@ export class InputController {
     window.removeEventListener("pointermove", this.onPointerDrag);
     window.removeEventListener("pointerup", this.onPointerUp);
     window.removeEventListener("pointercancel", this.onPointerUp);
+    window.removeEventListener("blur", this.onBlur);
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -58,12 +61,14 @@ export class InputController {
   };
 
   private onPointerMove = (e: PointerEvent): void => {
+    if (this.pointerActive) return; // un segundo dedo no se roba el timon
     this.pointerActive = true;
+    this.pointerId = e.pointerId;
     this.applyPointer(e);
   };
 
   private onPointerDrag = (e: PointerEvent): void => {
-    if (this.pointerActive) this.applyPointer(e);
+    if (this.pointerActive && e.pointerId === this.pointerId) this.applyPointer(e);
   };
 
   private applyPointer(e: PointerEvent): void {
@@ -76,11 +81,22 @@ export class InputController {
     this.pointerY = clamp01(-(e.clientY - cy) / scale); // screen Y is inverted
   }
 
-  private onPointerUp = (): void => {
+  /** Al perder el foco no llega el keyup: sin esto la nave queda doblando sola. */
+  private onBlur = (): void => {
+    this.leftHeld = this.rightHeld = this.upHeld = this.downHeld = false;
+    this.releasePointer();
+  };
+
+  private onPointerUp = (e: PointerEvent): void => {
+    if (e.pointerId === this.pointerId) this.releasePointer();
+  };
+
+  private releasePointer(): void {
     this.pointerActive = false;
+    this.pointerId = -1;
     this.pointerX = 0;
     this.pointerY = 0;
-  };
+  }
 }
 
 function clamp01(v: number): number {

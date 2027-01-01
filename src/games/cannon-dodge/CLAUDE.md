@@ -29,10 +29,13 @@ survival time. Plain 2D `<canvas>`, no Three.js.
 - `game/Cannonball.ts` — a ball travelling straight; keeps a short position
   `trail` for the streak, culls itself once `offMap`, and `hits()` tests the
   player circle.
-- `game/DodgeChannel.ts` — room-mode only: an ephemeral Supabase broadcast
-  channel (`dodge:<code>:<round>`, no DB) that streams each pirate's position
-  ~11x/s so players see each other live. Same pattern as Neon Drift's
-  `RaceChannel` (duplicated, not shared, per the decoupling rule).
+- `game/DodgeTransport.ts` — room-mode only: the `DodgeLink` contract (send /
+  onPos) and `DodgePayload`, which mirrors `CdPos` in `server/src/protocol.ts`.
+- `game/DodgeSocket.ts` — the default link: socket.io against the game server's
+  `/cannondodge` relay (`server/src/games/cannondodge.ts`), ~15 sends/s.
+- `game/DodgeChannel.ts` — the fallback link when there is no game server: an
+  ephemeral Supabase broadcast channel (`dodge:<code>:<round>`, no DB), 10 sends/s.
+  Follows `RoomChannel`'s recovery pattern (see the gotcha below).
 - `game/Renderer.ts` — all 2D drawing. Bakes the static island (sea gradient, foam
   rings, sand + speckle, seeded palms/rocks, a lighter centre clearing) once into
   an offscreen canvas; each frame draws that, then telegraph lines, cannons, balls
@@ -42,7 +45,7 @@ survival time. Plain 2D `<canvas>`, no Three.js.
   a floating analog touch **joystick** spawned under the finger; `onAction`
   (Enter/Space/tap) starts and restarts.
 - `game/Hud.ts` — DOM overlay (live time, best, start / game-over screens,
-  countdown label, leaderboard panel).
+  countdown label, leaderboard panel, and in rooms the crew list).
 - `game/SoundEffects.ts` — synthesized Web Audio (countdown tick, cannon "appear"
   clack, fire boom = sweep + noise crack, death hit), no assets.
 - `game/constants.ts` — all tunable values. **Tune here first.**
@@ -112,21 +115,36 @@ real time. Two pieces make this work, mirroring `car-race`:
    and auto-start together (`onStart`), everyone simulates the *same* cannons and
    balls, so the remote pirates you see are dodging the exact shots you are. Solo
    passes a random seed, so each run differs.
-2. **Ephemeral position broadcast.** `DodgeChannel` streams our `{x, y, facing,
-   alive}`; incoming snapshots fill a `remotes` map that `updateRemotes()` eases
+2. **Position relay.** The link streams our `{x, y, facing, alive}`; incoming snapshots fill a `remotes` map that `updateRemotes()` eases
    toward its targets (and purges after `REMOTE_STALE_MS`, 6 s — long enough that
    a network hiccup freezes a rival in place instead of deleting him). We broadcast
    from the countdown on, so everyone is on screen before the first shot, and while
-   dead we keep emitting `alive:false` so our pirate lingers faded as a wreck. This
-   is pure Supabase broadcast — it does **not** use the Node game server.
+   dead we keep emitting `alive:false` so our pirate lingers faded as a wreck.
 
-   **Gotcha — the channel dies and nobody notices.** `subscribe()` used to be
+   **Which link: the game server, chosen by configuration** (issue #164, "they all
+   vanish mid-round"). With `VITE_GAME_SERVER_URL` set, `openLink()` uses
+   `DodgeSocket` (the `/cannondodge` relay, the same mold as Neon Drift's `/carrace`);
+   without it, `DodgeChannel` over Supabase. Never fall back at runtime because this
+   one client failed to connect: the env is the same for the whole deploy, so
+   deciding by config puts the whole room on the same link, while a runtime fallback
+   would split it into two islands that can't see each other. The server relay has
+   no per-channel message cap (so it sends every `NET_SEND_SERVER_MS` = 66 ms instead
+   of 100), stamps the sender's nickname (nobody moves someone else's pirate), and
+   replays every connected pirate's last position to whoever joins or reconnects.
+
+   **Gotcha — the channel dies and nobody notices (Supabase fallback).** `subscribe()` used to be
    called with no status callback, so a `CHANNEL_ERROR` / `TIMED_OUT` / `CLOSED`
    was silent: from then on nothing arrived, every remote went stale, and you
    finished the round alone on the island (and your own `send()`s fell back to
    `realtime-js`'s REST path — one HTTP POST per heartbeat — so the others lost
-   you too). `DodgeChannel` now tracks the status, gates `send()` on a joined
-   channel, and rebuilds it with backoff. What knocks the socket down is volume:
+   you too). `DodgeChannel` tracks the status and gates `send()` on a joined
+   channel. **It must not rebuild on `CHANNEL_ERROR` / `TIMED_OUT`**: it used to,
+   and that was the permanent version of the bug — `supabase.channel(topic)` hands
+   back the same, still-listed channel object, `subscribe()` on it does nothing and
+   the pending `removeChannel` closes it for good. realtime-js rejoins it by itself
+   when the socket reconnects; only a `CLOSED` we did not cause is rebuilt, after
+   the old one leaves the list (the `RoomChannel` pattern, see the root
+   `CLAUDE.md`). What knocks the socket down is volume:
    Realtime caps messages per second per channel (~100 by default) and a full room
    is `players x (1000 / NET_SEND_MS)`. Hence `NET_SEND_MS` is 100 (not 90) and
    `emitPos` drops to a `NET_IDLE_MS` keepalive when the pirate hasn't moved —
@@ -143,11 +161,34 @@ real time. Two pieces make this work, mirroring `car-race`:
    ~1x/s, which stays inside `REMOTE_STALE_MS` (6 s). Keep the heartbeat off the
    frame loop.
 
+**Many players on one island (issue #164).** Three things keep a full room
+readable, all room-mode only:
+
+- **Spawn ring.** `spawnPoint()` starts each pirate on a circle of
+  `SPAWN_RING_RADIUS` (96) around the centre, at the angle of his seat in
+  `players()` (seat 0 at the top, clockwise), facing the centre. Before this all of
+  them started on the exact centre: eight pirates and seven name tags in one pile,
+  and nobody could tell which one was theirs. The ring sits inside `AIM_SPREAD`, so
+  the start is as exposed to the first chords as the centre was; the cannons never
+  aim at players, so the seeded shots don't change.
+- **"VOS" marker.** `Renderer.drawSelfMarker` draws a bobbing gold chevron + "VOS"
+  over the local pirate, after everyone else so no name tag covers it, plus a
+  thicker pulsing gold ring. `setViewFit(fit)` grows it (up to 2x) when the view is
+  shrunk to fit a phone, so it keeps about the same size on screen. Sunk, your own
+  wreck stays on the sand faded, like the others see it (`showWreck`).
+- **Crew list.** `Hud.setCrew` paints "A FLOTE n/N" top right (under the clock on
+  phones, where the sea above the letterboxed island is free) with every seat in
+  its bandana colour: afloat first, sunk ones last and struck through, and dimmed
+  while a rival hasn't sent anything yet. Sinking is **latched** in `sunk`, so a
+  wreck that goes stale and is purged from `remotes` stays struck through.
+  `Game.updateCrew` rebuilds the DOM only when the signature changes. In rooms the
+  clock also drops below the room strip (`hud--room`), which used to cover it.
+
 **Bandana colours.** Every player gets a distinct bandana colour by *seat order*
 in the room (`BANDANA_COLORS` indexed by the player's position in `players()`, so
 all clients agree), falling back to a hash if the nick isn't in the list. Solo is
 the classic red (`BANDANA_COLORS[0]`). The renderer draws each remote pirate with
-its colour and a name tag, and rings the local pirate in white so you can find
+its colour and a name tag, and marks the local pirate ("VOS", see above) so you can find
 yourself. Note the simulations can drift slightly (each client runs its own clock
 from its own countdown), so a remote pirate may occasionally clip a ball on your
 screen — accepted, same trade-off as Neon Drift's interpolated remote cars.

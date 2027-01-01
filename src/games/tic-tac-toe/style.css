@@ -1,9 +1,11 @@
-@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap");
-
+/* Ta-Te-Ti: el pizarron entero es un canvas (game/slate.ts, game/ChalkBoard.ts) y los
+   textos grandes se trazan con tiza (game/ChalkText.ts). Aca van posiciones y texto chico. */
 :root {
   color-scheme: dark;
-  --x-color: #22d3ee;
-  --o-color: #f472b6;
+  --chalk: #f4f1e4;
+  --x-color: #ffdf80;
+  --o-color: #ffa0b4;
+  --hand: "Chalkboard SE", "Segoe Print", "Bradley Hand", casual, "Comic Sans MS", cursive;
 }
 
 * {
@@ -17,183 +19,145 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #080810;
-  font-family: "Outfit", "Consolas", "Courier New", monospace;
-  color: #f3f4f6;
+  background: #2d5545;
+  font-family: var(--hand);
+  color: var(--chalk);
   -webkit-font-smoothing: antialiased;
 }
 
 #app {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background: radial-gradient(circle at center, #141330 0%, #07070f 100%);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* --- Board (3x3) --- */
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Texto de tiza: se ve el canvas, el texto real queda para lectores de pantalla. */
+.chalk {
+  position: relative;
+  line-height: 0;
+}
+
+.chalk canvas {
+  display: inline-block;
+}
+
+.chalk__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+/* --- Botones de casilla: invisibles, calzados sobre la cuadricula --- */
 .ttt-board {
+  position: absolute;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
-  gap: clamp(8px, 1.8vmin, 16px);
-  width: min(80vmin, 520px);
-  height: min(80vmin, 520px);
-  padding: clamp(10px, 1.8vmin, 18px);
-  border-radius: 26px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
 }
 
 .cell {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.02);
+  border: none;
+  background: transparent;
   cursor: pointer;
   outline: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: background 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
-/* Fuera del turno propio el tablero no acepta clics. */
+/* Fuera del turno propio no se puede marcar (lo filtra el juego); el cursor lo dice. */
 .ttt-board.is-locked .cell {
   cursor: default;
-  pointer-events: none;
 }
 
-.ttt-board:not(.is-locked) .cell.is-empty:hover {
-  background: rgba(34, 211, 238, 0.08);
-  border-color: rgba(34, 211, 238, 0.4);
-  box-shadow: inset 0 0 24px rgba(34, 211, 238, 0.12);
-}
-
-.cell__mark {
-  width: 70%;
-  height: 70%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: mark-pop 0.24s cubic-bezier(0.25, 1.4, 0.5, 1);
-}
-
-.cell__mark svg {
-  width: 100%;
-  height: 100%;
-  fill: none;
-  stroke-width: 9;
-  stroke-linecap: round;
-}
-
-.cell.is-x .cell__mark svg {
-  stroke: var(--x-color);
-  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.85));
-}
-
-.cell.is-o .cell__mark svg {
-  stroke: var(--o-color);
-  filter: drop-shadow(0 0 8px rgba(244, 114, 182, 0.85));
-}
-
-/* Ficha mas vieja: se atenua para avisar que desaparece al colocar la siguiente. */
-.cell.is-removable .cell__mark {
-  opacity: 0.32;
-  animation: mark-fade 1.1s ease-in-out infinite alternate;
-}
-
-/* Casillas de la linea ganadora. */
-.cell.is-win {
-  border-color: rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5), 0 0 34px 6px rgba(255, 255, 255, 0.28);
-  animation: win-pulse 0.7s ease-in-out infinite alternate;
-}
-
-@keyframes mark-pop {
-  0% { transform: scale(0.3); opacity: 0; }
-  100% { transform: scale(1); opacity: 1; }
-}
-
-@keyframes mark-fade {
-  0% { opacity: 0.32; }
-  100% { opacity: 0.12; }
-}
-
-@keyframes win-pulse {
-  0% { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4), 0 0 22px 4px rgba(255, 255, 255, 0.2); }
-  100% { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.7), 0 0 44px 10px rgba(255, 255, 255, 0.4); }
-}
-
-/* --- HUD Top Bar --- */
+/* --- Carteles --- */
 .hud-bar {
   position: absolute;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  inset: 0;
   z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  width: calc(100% - 48px);
-  max-width: 560px;
-  padding: 14px 28px;
-  background: rgba(13, 12, 28, 0.5);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
   pointer-events: none;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-  transition: opacity 0.3s ease;
+  transition: opacity 0.2s ease;
 }
 
 .hud-bar.hidden {
   opacity: 0;
 }
 
-.hud-bar__score,
+.hud-bar > * {
+  position: absolute;
+}
+
+/* En pantallas angostas van en dos renglones, por debajo del boton "menu". */
+.hud-bar__score {
+  top: 48px;
+  left: calc(var(--f) + 8px);
+}
+
 .hud-bar__best {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 2px;
-  color: rgba(255, 255, 255, 0.6);
-  text-transform: uppercase;
-  white-space: nowrap;
+  top: 48px;
+  right: calc(var(--f) + 8px);
 }
 
 .hud-bar__status {
-  flex: 1;
+  top: 78px;
+  left: 0;
+  right: 0;
   text-align: center;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 3px;
-  color: rgba(255, 255, 255, 0.75);
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 
-.hud-bar__status.is-mine {
-  color: #22d3ee;
-  text-shadow: 0 0 14px rgba(34, 211, 238, 0.5);
+.is-wide .hud-bar__score,
+.is-wide .hud-bar__tally,
+.is-wide .hud-bar__best {
+  top: calc(var(--gy) + var(--side) * 0.1);
+  width: calc(var(--gx) - var(--f));
+  text-align: center;
 }
 
-/* --- Players panel (sala) --- */
+.is-wide .hud-bar__score,
+.is-wide .hud-bar__tally {
+  left: var(--f);
+}
+
+.is-wide .hud-bar__tally {
+  margin-top: calc(var(--side) * 0.09);
+}
+
+.is-wide .hud-bar__best {
+  right: var(--f);
+}
+
+.is-wide .hud-bar__status {
+  top: calc(var(--f) + 6px);
+}
+
+.is-wide.is-room .hud-bar__status {
+  top: calc(var(--f) + 24px);
+}
+
+/* --- Jugadores de la sala --- */
 .players-panel {
   position: absolute;
-  bottom: 24px;
+  bottom: calc(var(--tray) + 8px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
   display: flex;
-  gap: 12px;
+  gap: 22px;
+  max-width: calc(100% - var(--f) * 2 - 12px);
   pointer-events: none;
 }
 
@@ -204,145 +168,178 @@ body {
 .player-chip {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: rgba(13, 12, 28, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  gap: 5px;
+  min-width: 0;
+  padding: 2px 4px;
+  border-bottom: 3px solid transparent;
+  border-radius: 2px;
 }
 
 .player-chip.is-turn {
-  border-color: var(--player-color);
-  box-shadow: 0 0 0 1px var(--player-color), 0 0 22px -4px var(--player-color);
-}
-
-.player-chip__mark {
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--player-color);
-  text-shadow: 0 0 10px var(--player-color);
+  border-bottom-color: var(--player-color);
 }
 
 .player-chip__name {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: rgba(255, 255, 255, 0.85);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* --- Overlay (Start / Game Over) --- */
+/* --- Pantallas: escritas sobre el pizarron limpio --- */
 .overlay {
   position: absolute;
-  inset: 0;
-  background: rgba(6, 6, 15, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
+  inset: 0 0 var(--tray);
   z-index: 40;
+  display: flex;
+  overflow-y: auto;
+  padding: 52px calc(var(--f) + 12px) 12px;
   text-align: center;
-  transition: opacity 0.3s ease;
 }
 
 .overlay.hidden {
   display: none !important;
 }
 
-.overlay__title {
-  font-size: 52px;
-  font-weight: 700;
-  letter-spacing: 8px;
-  margin-bottom: 8px;
-  background: linear-gradient(135deg, #fff 30%, #22d3ee 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-shadow: 0 10px 30px rgba(34, 211, 238, 0.15);
+.overlay__sheet {
+  width: min(100%, 840px);
+  margin: auto;
 }
 
 .overlay__subtitle {
-  font-size: 16px;
-  font-weight: 300;
-  letter-spacing: 1px;
-  color: rgba(255, 255, 255, 0.6);
-  margin-bottom: 24px;
-  max-width: 520px;
+  max-width: 40ch;
+  margin: 10px auto 12px;
+  font-size: 18px;
   line-height: 1.5;
-}
-
-.overlay__score {
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: #fff;
-  margin-bottom: 24px;
-  text-shadow: 0 2px 10px rgba(255, 255, 255, 0.1);
+  text-wrap: balance;
 }
 
 .overlay__hint {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 2px;
-  color: rgba(255, 255, 255, 0.4);
-  text-transform: uppercase;
+  margin: 8px 0 16px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--x-color);
 }
 
-/* --- Countdown Overlay --- */
+/* "Como se juega" y ranking compartidos, con borde de tiza en vez de tarjeta. */
+.overlay .mg-ht {
+  --ht-accent: var(--o-color) !important;
+  max-width: 340px;
+}
+
+.overlay .mg-ht .mg-ht__card {
+  background: none;
+  border: 2.5px dashed rgba(244, 241, 228, 0.55);
+  border-radius: 18px 12px 20px 10px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.overlay .mg-lb {
+  color: var(--chalk);
+}
+
+.overlay .mg-lb__title {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 1.05rem;
+  font-weight: 700;
+  opacity: 1;
+}
+
+.overlay .mg-lb__tab {
+  border-color: rgba(244, 241, 228, 0.6);
+  opacity: 1;
+}
+
+.overlay .mg-lb__tab[aria-pressed="true"] {
+  background: var(--chalk);
+  border-color: var(--chalk);
+  color: #1f4034;
+}
+
+.overlay .mg-lb__status,
+.overlay .mg-lb__rank,
+.overlay .mg-lb__hint {
+  opacity: 0.85;
+}
+
+.overlay .mg-lb__name {
+  text-align: left;
+}
+
+.overlay .mg-lb__row {
+  padding: 0.1rem 0.55rem;
+  background: none;
+  border-radius: 0;
+  border-bottom: 1.5px solid rgba(244, 241, 228, 0.22);
+}
+
+.overlay .mg-lb__row--me {
+  color: var(--x-color);
+  box-shadow: none;
+  border-bottom: 3px solid var(--x-color);
+}
+
+.overlay .mg-lb__save {
+  background: var(--chalk);
+  color: #1f4034;
+}
+
+/* --- Cuenta regresiva --- */
 .countdown {
   position: absolute;
-  inset: 0;
+  left: var(--gx);
+  top: var(--gy);
+  width: var(--side);
+  height: var(--side);
+  z-index: 45;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  z-index: 45;
-  font-size: 160px;
-  font-weight: 700;
-  letter-spacing: 4px;
-  color: #fff;
-  text-shadow: 0 0 40px rgba(34, 211, 238, 0.4), 0 10px 40px rgba(0, 0, 0, 0.6);
   opacity: 0;
+  /* Lugar recien borrado para que el numero no se mezcle con la cuadricula. */
+  background: radial-gradient(closest-side, rgba(45, 85, 69, 0.96) 42%, rgba(45, 85, 69, 0) 82%);
 }
 
 .countdown.is-shown {
-  animation: countdown-pop 0.75s cubic-bezier(0.25, 1, 0.5, 1);
+  animation: countdown-write 0.75s linear;
 }
 
-@keyframes countdown-pop {
-  0% { opacity: 0; transform: scale(0.3); }
-  25% { opacity: 1; transform: scale(1.1); }
-  45% { transform: scale(1); }
-  85% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.2); }
+@keyframes countdown-write {
+  0%, 82% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
-@media (max-width: 600px) {
-  .overlay__title {
-    font-size: 38px;
+@media (max-width: 560px) {
+  .overlay__subtitle {
+    font-size: 16px;
   }
 
-  .countdown {
-    font-size: 110px;
+  .overlay__hint {
+    font-size: 16px;
   }
 
-  .hud-bar {
-    padding: 12px 18px;
-    gap: 12px;
+  .player-chip__name {
+    font-size: 14px;
   }
 
   .players-panel {
-    bottom: 16px;
+    gap: 12px;
   }
 }
 
-/* El boton "menu" compartido (src/shared/backLink.ts) va arriba a la izquierda;
-   cuando la barra no entra a su costado, la barra baja por debajo de el. */
-@media (max-width: 899px) {
-  .hud-bar {
-    top: 52px;
+/* Monitores grandes: los carteles crecen con el tablero (game/Hud.ts reserva el lugar). */
+@media (min-width: 1600px) and (min-height: 950px) {
+  .players-panel,
+  .overlay__subtitle,
+  .overlay__hint,
+  .overlay .mg-ht,
+  .overlay .mg-lb {
+    zoom: 1.3;
   }
 }

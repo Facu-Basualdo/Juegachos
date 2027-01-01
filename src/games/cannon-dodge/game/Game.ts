@@ -1,11 +1,14 @@
 import {
   BANDANA_COLORS,
+  CENTER,
   hashStr,
   MAX_DT,
   MUZZLE_OFFSET,
   NET_IDLE_MS,
   NET_SEND_MS,
+  NET_SEND_SERVER_MS,
   REMOTE_STALE_MS,
+  SPAWN_RING_RADIUS,
   VIEW_SIZE,
 } from "./constants";
 import { Player } from "./Player";
@@ -13,12 +16,15 @@ import { CannonField } from "./CannonField";
 import { Renderer, type RemotePirate } from "./Renderer";
 import { Particles } from "./Particles";
 import { InputController } from "./InputController";
-import { Hud } from "./Hud";
+import { Hud, type CrewEntry } from "./Hud";
 import { SoundEffects } from "./SoundEffects";
-import { DodgeChannel, type DodgePayload } from "./DodgeChannel";
+import { DodgeChannel } from "./DodgeChannel";
+import { DodgeSocket } from "./DodgeSocket";
+import type { DodgeLink, DodgePayload } from "./DodgeTransport";
 import { initRoomMode, type RoomMode } from "../../../shared/room/roomMode";
 import { getSupabase } from "../../../shared/supabase";
 import { fetchRoomState } from "../../../shared/room/api";
+import { isGameServerConfigured, resolveGameServerUrl } from "../../../shared/server-status";
 
 /** A remote pirate with interpolation targets (room mode). */
 interface Remote {
@@ -61,8 +67,13 @@ export class Game {
   private readonly me: string;
 
   // --- Room live-view (Neon Drift model): see the other players ---
-  /** Ephemeral position broadcast channel (null in solo). */
-  private channel: DodgeChannel | null = null;
+  /** Position link: the game server relay, or Supabase broadcast without it (null in solo). */
+  private channel: DodgeLink | null = null;
+  /** Players sunk this round, latched: the crew list keeps them struck through
+   * even after their wreck goes stale and is purged from `remotes`. */
+  private readonly sunk = new Set<string>();
+  /** Last crew list painted, to skip rebuilding the DOM when nothing changed. */
+  private crewSig = "";
   /** Other players' pirates, keyed by nickname. */
   private readonly remotes = new Map<string, Remote>();
   /** Shared seed for this room+round, so every client fires the same cannons. */
@@ -106,7 +117,10 @@ export class Game {
       onReportedWaiting: () => this.state === "dead",
     });
     this.me = this.room?.me ?? "";
-    if (this.room) void this.setupRoom();
+    if (this.room) {
+      this.hud.enableRoomLayout();
+      void this.setupRoom();
+    }
 
     this.input = new InputController(container, {
       onAction: () => this.onAction(),
@@ -145,10 +159,61 @@ export class Game {
     this.roomSeed = hashStr(`${code}:${round}`) >>> 0;
     this.roomPlayers = state?.players ?? this.room.players();
     this.myColor = this.bandanaColor(this.me);
-    this.channel = new DodgeChannel(code, round);
+    const { link, server } = await this.openLink(code, round);
+    this.channel = link;
     this.channel.onPos((p) => this.onRemotePos(p));
     // Heartbeat off a timer, not rAF, so background/idle tabs keep emitting.
-    this.netTimer = setInterval(() => this.heartbeat(), NET_SEND_MS);
+    this.netTimer = setInterval(() => this.heartbeat(), server ? NET_SEND_SERVER_MS : NET_SEND_MS);
+  }
+
+  /**
+   * Opens the position link. With a game server configured it goes through it
+   * (`/cannondodge` relay); otherwise it falls back to Supabase broadcast. Decided
+   * by CONFIGURATION, never at runtime: the env is the same for every client of the
+   * deploy, so the whole room lands on the same link. Falling back because this one
+   * client failed to connect would split the room into two islands that can't see
+   * each other. See [DodgeTransport](DodgeTransport.ts).
+   */
+  private async openLink(code: string, round: number): Promise<{ link: DodgeLink; server: boolean }> {
+    if (!isGameServerConfigured()) return { link: new DodgeChannel(code, round), server: false };
+    const url = await resolveGameServerUrl();
+    if (!url) return { link: new DodgeChannel(code, round), server: false };
+    const socket = new DodgeSocket(url, code, this.me, this.roomPlayers, round);
+    await socket.connect();
+    return { link: socket, server: true };
+  }
+
+  /** Room mode: this player's start point on the spawn ring, by seat order (the
+   * same on every client), facing the centre. Solo starts at the centre. */
+  private spawnPoint(): { x: number; y: number; facing: number } {
+    const list = this.roomPlayers.length ? this.roomPlayers : (this.room?.players() ?? []);
+    const idx = list.indexOf(this.me);
+    if (!this.room || list.length < 2 || idx < 0) return { x: CENTER, y: CENTER, facing: -Math.PI / 2 };
+    // Seat 0 at the top, the rest clockwise.
+    const ang = -Math.PI / 2 + (idx / list.length) * Math.PI * 2;
+    const x = CENTER + Math.cos(ang) * SPAWN_RING_RADIUS;
+    const y = CENTER + Math.sin(ang) * SPAWN_RING_RADIUS;
+    return { x, y, facing: Math.atan2(CENTER - y, CENTER - x) };
+  }
+
+  /** Repaints the crew list (who is still afloat) when it changed. */
+  private updateCrew(): void {
+    if (!this.room || this.state === "ready") return;
+    const list = this.roomPlayers.length ? this.roomPlayers : this.room.players();
+    if (list.length < 2) return;
+    const entries: CrewEntry[] = list.map((name) => {
+      const self = name === this.me;
+      const r = this.remotes.get(name);
+      let status: CrewEntry["status"];
+      if (self) status = this.state === "dead" ? "sunk" : "afloat";
+      else if (this.sunk.has(name)) status = "sunk";
+      else status = r ? "afloat" : "unknown";
+      return { name, color: this.bandanaColor(name), self, status };
+    });
+    const sig = entries.map((e) => `${e.name}:${e.status}`).join("|");
+    if (sig === this.crewSig) return;
+    this.crewSig = sig;
+    this.hud.setCrew(entries);
   }
 
   /** Stable per-player bandana colour by seat order (falls back to a hash). */
@@ -161,6 +226,7 @@ export class Game {
 
   private onRemotePos(p: DodgePayload): void {
     if (p.p === this.me) return;
+    if (!p.alive) this.sunk.add(p.p);
     const r = this.remotes.get(p.p);
     if (!r) {
       this.remotes.set(p.p, {
@@ -234,12 +300,15 @@ export class Game {
 
   /** Resets the world and runs the 3-2-1-YA countdown before play begins. */
   private beginCountdown(): void {
-    this.player.reset();
+    const spawn = this.spawnPoint();
+    this.player.reset(spawn.x, spawn.y, spawn.facing);
     // Room mode shares the seed so every client fires identical cannons; solo
     // gets a fresh random world each run.
     const seed = this.room ? (this.roomSeed || (hashStr(`${this.room.code}:${this.room.round()}`) >>> 0)) : (Math.random() * 2 ** 31) >>> 0;
     this.field.reset(seed);
     this.remotes.clear();
+    this.sunk.clear();
+    this.crewSig = "";
     this.lastSent = null;
     this.particles.clear();
     this.state = "countdown";
@@ -296,6 +365,7 @@ export class Game {
     const dt = Math.min((now - this.lastTime) / 1000, MAX_DT);
     this.lastTime = now;
     this.update(dt);
+    this.updateCrew();
     this.render();
     requestAnimationFrame(this.tick);
   };
@@ -375,7 +445,14 @@ export class Game {
     this.renderer.draw(
       ctx,
       this.field,
-      { player: this.player, color: this.myColor, alive: this.state !== "dead", self: !!this.room },
+      {
+        player: this.player,
+        color: this.myColor,
+        alive: this.state !== "dead",
+        self: !!this.room,
+        // In a room your own wreck stays on the sand like everyone else's.
+        showWreck: !!this.room && this.state === "dead",
+      },
       remotes,
       this.particles,
     );
@@ -398,6 +475,7 @@ export class Game {
 
     const fit = Math.min(w / VIEW_SIZE, h / VIEW_SIZE);
     this.scale = fit * dpr;
+    this.renderer.setViewFit(fit);
     this.offsetX = (w / fit - VIEW_SIZE) / 2;
     this.offsetY = (h / fit - VIEW_SIZE) / 2;
   };

@@ -1,41 +1,46 @@
-export const CYLINDER_RADIUS = 6;
-export const TUNNEL_LENGTH = 400;
+/** Medidas del tunel (unidades de mundo). El eje del tunel es Z; lo que viene esta en -Z. */
+export const TUNNEL_RADIUS = 6;
+/** Radio de la orbita de la esfera: apoyada en la pared. */
+export const ORBIT_RADIUS = 5.42;
+export const BALL_RADIUS = 0.55;
+/** Radio del ojo hueco del disco. Por ahi se ven los discos de atras y pasa quien salta justo. */
+export const HUB_RADIUS = 2.6;
 
-export const PLAYER_RADIUS = 0.32;
-export const PLAYER_ORBIT_RADIUS = CYLINDER_RADIUS - PLAYER_RADIUS - 0.05;
-export const PLAYER_ROTATE_SPEED = Math.PI * 1.15; // rad/s
+/** Giro de la esfera (rad/s). Es el control de siempre: no tocar sin volver a simular. */
+export const TURN_SPEED = Math.PI * 1.15;
+/** Duracion del salto al lado opuesto. */
+export const JUMP_TIME = 0.18;
+/** Un salto pedido durante otro salto se guarda este tiempo. */
+export const JUMP_BUFFER = 0.14;
+/**
+ * Parte del salto en la que todavia vale la abertura de salida (y, simetrica, desde
+ * donde ya vale la de llegada). Mas de 0.5 = se pisan, a favor del jugador.
+ */
+export const JUMP_GRACE = 0.62;
 
-export const CAMERA_Z = 10;
-export const PLAYER_Z = 0;
+/** Media esfera en angulo para el choque: mas chica que la que se ve (0.1), a favor del jugador. */
+export const HIT_HALF_ANGLE = 0.06;
+/** Radio util del ojo para pasar saltando. */
+export const EYE_RADIUS = 2.6;
 
-export const BACKGROUND_COLOR = 0x05000a;
-export const FOG_NEAR = 18;
-export const FOG_FAR = 165;
+/** Angulo de captura de un nucleo. */
+export const ORB_CATCH_ANGLE = 0.24;
 
-export const BASE_SPEED = 17; // units/s obstacles travel toward the player
-export const MAX_SPEED = 80;
-export const SPEED_RAMP_PER_SEC = 1.6;
+export const POINTS_GATE = 1;
+export const POINTS_ORB = 5;
+export const POINTS_EYE = 2;
 
-export const OBSTACLE_SPACING_MIN = 14;
-export const OBSTACLE_SPACING_MAX = 20;
-export const OBSTACLE_THICKNESS = 0.55;
-export const OBSTACLE_SPAWN_START_Z = -60;
-// Obstacles are removed shortly after passing the player rather than the
-// camera — letting a large disc drift right up to/through the camera makes
-// it balloon across the whole screen and blows out the bloom.
-export const OBSTACLE_DESPAWN_MARGIN = 4;
-export const OBSTACLE_ACTIVE_COUNT = 9;
+/** Paso maximo de la simulacion: a 30 fps se hacen 4 pasos por cuadro. */
+export const MAX_STEP = 1 / 120;
 
-export const OBSTACLE_FILL_COLOR = 0xeaf6ff; // shared light tint, keeps overlapping obstacles legible
-export const OBSTACLE_FILL_OPACITY = 0.1;
-export const OBSTACLE_EDGE_WIDTH = 2.5; // px, rendered via LineMaterial (fat lines)
+/** Hasta donde se ve (y se dibuja) hacia adelante. */
+export const VIEW_AHEAD = 150;
+/** Lo que se conserva del recorrido una vez pasado (hasta detras de la camara). */
+export const KEEP_BEHIND = 18;
+/** Los discos desaparecen apenas pasan: a mitad de camino a la camara taparian la esfera. */
+export const VIEW_BEHIND = 7;
 
-export const GAP_ANGLE_START = Math.PI / 2.4; // ~75deg
-export const GAP_ANGLE_MIN = Math.PI / 3.6; // ~50deg
-export const GAP_SHRINK_PER_POINT = 0.012;
+/** Lo que se demora la pantalla de fin, para ver contra que se choco. */
+export const DEATH_TIME = 0.75;
 
-export const COLLISION_TOLERANCE = 0.045; // rad, forgiveness at gap edges
-
-export const NEON_COLORS = [0xff00e6, 0x00fff2, 0x7b2ff7, 0xff2975, 0x00ff85, 0xffe600];
-
-export const BEST_SCORE_KEY = "neon-cylinder-best";
+export const BEST_SCORE_KEY = "neon-cylinder-best:2";

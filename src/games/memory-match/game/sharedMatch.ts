@@ -257,9 +257,13 @@ export class SharedMatch {
     const owners = state.matchedBy.map((owner) =>
       owner === null ? null : Math.max(0, state.turnOrder.indexOf(owner)),
     );
-    this.hud.renderCards(faceUp, owners);
-
     const me = this.room.me;
+    this.hud.renderCards(faceUp, owners, {
+      missed: this.holdUp,
+      names: state.turnOrder,
+      meIdx: state.turnOrder.indexOf(me),
+    });
+
     this.hud.setStats(pairsOf(state, me));
 
     const complete = isComplete(state);
@@ -268,7 +272,7 @@ export class SharedMatch {
     } else {
       const turnPlayer = currentPlayer(state);
       const mine = turnPlayer === me;
-      this.hud.setTurnText(mine ? "Tu turno" : `Turno de ${turnPlayer}`, mine);
+      this.hud.setTurnText(mine ? "Te toca a vos" : `Juega ${turnPlayer}`, mine);
     }
 
     this.hud.showPlayers(

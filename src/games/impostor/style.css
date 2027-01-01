@@ -1226,6 +1226,72 @@ body {
   font-size: 17px;
 }
 
+/* ---------- Vista: final del partido (el veredicto) ---------- */
+
+.im__stamp--mug.is-winner {
+  color: #9a6a0c;
+}
+
+.im__result.is-final .im__result-title {
+  color: var(--im-paper-ink);
+}
+
+.im__final-tiebreak {
+  margin: 4px 0 10px;
+  padding: 6px 10px;
+  border-left: 4px solid var(--im-gold);
+  background: rgba(228, 182, 76, 0.16);
+  font-family: var(--im-type);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.im__score.im__score--final {
+  grid-template-columns: 40px 1fr auto;
+}
+
+.im__score--final.is-winner .im__score-name {
+  font-weight: 700;
+}
+
+.im__score-place {
+  font-family: var(--im-cond);
+  font-size: 20px;
+  letter-spacing: 1px;
+}
+
+.im__score--final.is-winner .im__score-place {
+  color: #9a6a0c;
+}
+
+.im__score-caught {
+  margin-left: 6px;
+  font-size: 11px;
+  padding: 0 5px;
+  background: rgba(195, 38, 47, 0.14);
+  color: var(--im-red);
+}
+
+/* Las etiquetas pasan enteras al renglon de abajo, no partidas por la mitad. */
+.im__score--final .im__score-eye,
+.im__score--final .im__score-caught {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.im__score--final .im__score-pts small {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.im__final-rule {
+  margin-top: 10px;
+  font-family: var(--im-type);
+  font-size: 11px;
+  opacity: 0.6;
+}
+
 /* ---------- Carteles (mensaje / espera) ---------- */
 
 .im__overlay {

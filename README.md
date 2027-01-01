@@ -10,31 +10,31 @@ Hecho con **Vite + TypeScript** (sin framework) y desplegado como sitio estátic
 
 | Juego | Categoría | De qué va | Creado por |
 |---|---|---|---|
-| Neon Vortex | Arcade | Esquivá las porciones que giran alrededor del cilindro neón. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Flappy Bird | Arcade | Aleteá y cruzá la mayor cantidad de tubos sin chocar. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Torre Infinita | Precisión | Soltá cada bloque en el momento justo y apilá la torre más alta. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Neon Vortex | Arcade | Rodá por adentro de un túnel que cambia de mundo y encontrá la abertura de cada disco, girando o saltando al lado opuesto. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Flappy Bird | Arcade | Aleteá con un benteveo viajero por el campo, el pueblo, las sierras y la costa, pasando entre columnas y comiendo fruta. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Torre Infinita | Precisión | Apilá bloques de papel desde la vereda hasta la luna: lo que sobra se corta y las rachas perfectas los hacen crecer. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Beat Fever | Ritmo | Tocá las notas justo al cruzar la línea y encadená combos. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Bounce Rush | Arcade | Saltá entre plataformas y cambiá de carril a tiempo. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Bounce Rush | Arcade | Saltá de isla en isla eligiendo camino: usá los hongos, esquivá las zarzas y juntá gemas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Reflex | Reflejos | Poné a prueba tus reflejos en 5 rondas de tiempo de reacción. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Al Centro | Reflejos | Frená la regla que barre de lado a lado y acelera cada ronda; cuanto más al centro, más puntos. El puntaje final es el promedio de 5 rondas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Skyline | Precisión | Levantá el rascacielos más alto sin perder el equilibrio. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Numerix | Puzzle | Ordená los números deslizando filas o columnas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Asteroides | Arcade | El clásico: navegá con inercia y dispará a las rocas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Asteroides | Arcade | Navegá con inercia en un monitor vectorial: partí rocas, bajá platillos y cazadores, y agarrá mejoras para aguantar otra oleada. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Cruce Mortal | Arcade | Cruzá calles y ríos saltando sobre troncos flotantes. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Neon Drift | Carreras | Carrera 2D en circuitos neón con los autos de todos en vivo. | [matiasgzlez](https://github.com/matiasgzlez) |
+| Neon Drift | Carreras | Carreras de derrape en una ciudad mojada de noche: 6 circuitos, mini turbos, rebufo y los autos de todos en vivo. | [matiasgzlez](https://github.com/matiasgzlez) |
 | Odd One Out | Reflejos | Encontrá la ficha con el tono distinto antes de que se acabe el tiempo. | [juanr8234](https://github.com/juanr8234) |
-| Dunk Shot | Precisión | Estirá, apuntá y encestá encadenando canastas perfectas. | [juanr8234](https://github.com/juanr8234) |
+| Dunk Shot | Precisión | Estirá, apuntá y encestá de aro en aro, de la cancha del barrio hasta arriba de la antena. | [juanr8234](https://github.com/juanr8234) |
 | Memoria | Puzzle | Encontrá los pares: contrarreloj en solitario o por turnos en salas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Kunai Strike | Precisión | Clavá kunais en el tronco que gira sin que se golpeen entre sí. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Kunai Strike | Precisión | Clavá todos los kunais en el tronco que gira, a la luz de la luna, sin que uno le pegue a otro. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Keepers! | Reflejos | Sos el arquero en una tanda infinita de penales. | [emi1i0](https://github.com/emi1i0) |
 | Rocket SpaceX | Carreras | Fútbol de autos 3D estilo Rocket League. | [matiasgzlez](https://github.com/matiasgzlez) |
 | Western Shoot | Precisión | Dispará a los blancos para sumar puntos y a los bandidos para que no te eliminen. | [juanidrose11](https://github.com/juanidrose11) |
 | Barra Libre | Arcade | Atendé las cuatro barras: llená jarras, servílas deslizando y atajá los vasos vacíos. | [emi1i0](https://github.com/emi1i0) |
 | Crono Ciego | Precisión | Detené el cronómetro a ciegas lo más cerca del tiempo objetivo. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| El Trile | Reflejos | Seguí con la mirada el vaso que oculta la moneda. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| El Trile | Reflejos | Seguí con la mirada el vaso que esconde la moneda en la mesita de un trilero. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | PONG | Arcade | Pong clásico de un jugador: devolvé la pelota, la velocidad sube y tenés una sola vida. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Block Paddle | Arcade | Mové la barra para que la pelota no caiga; cada rebote acelera. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Helix Jump | Arcade | Rotá la torre para hacer descender la bola a través de los huecos, esquivando los obstáculos de color. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Block Paddle | Arcade | Rompé vitrales con un punto de luz: encadená golpes para multiplicar los puntos y atajá las mejoras que caen. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Helix Jump | Arcade | Girá la torre de juguete para que la pelota baje por los huecos; encadená tres pisos y rompe lo que toque. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Simon | Reflejos | Memorizá la secuencia de colores y repetila. Cada ronda suma un paso más: gana quien aguante más lejos. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Snake | Arcade | Guiá la serpiente para comer, crecé con cada bocado y evitá chocar con las paredes o con tu propia cola. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Ta-Te-Ti | Puzzle | Ta-Te-Ti sin empates: al colocar tu cuarta ficha desaparece la primera. Solo contra una IA difícil o PvP en salas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
@@ -43,14 +43,14 @@ Hecho con **Vite + TypeScript** (sin framework) y desplegado como sitio estátic
 | Conecta 4 | Puzzle | Soltá fichas y alineá 4 en fila, columna o diagonal. Solo contra una IA difícil (racha de victorias) o PvP por turnos en salas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Mecano | Reflejos | Juego de mecanografía: escribí la mayor cantidad de palabras en 30 segundos y sumá tu velocidad en palabras por minuto. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Torres de Hanoi | Puzzle | Mové la torre de discos a la última varilla en la menor cantidad de movimientos, sin apoyar un disco sobre otro más chico. Elegí de 3 a 7 discos o votalos en salas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Space Rush | Arcade | Pilotá un caza por el espacio esquivando campos de meteoritos, cristales de hielo y chatarra, con Saturno de fondo. Cada vez vas más rápido. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Space Rush | Arcade | Piloteá un caza y metete en los marcos entre meteoritos, hielo y chatarra, arriesgándote por las celdas de energía. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Lights Out | Puzzle | Apagá todas las luces: cada toque invierte una celda y sus vecinas. Tableros de 3x3 a 5x5, contrarreloj. | [juanr8234](https://github.com/juanr8234) |
 | Boilerbound | Arcade | Esquivá los chorros de vapor que erupcionan del piso de la caldera en patrones de jefe. Corré, saltá, colgate de las paredes y usá el dash con invulnerabilidad para aguantar lo máximo posible. | [emi1i0](https://github.com/emi1i0) |
 | Timber! | Reflejos | Talá el árbol lo más rápido posible cambiando de lado para esquivar las ramas antes de que se te acabe el tiempo. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Puerco Araña | Arcade | Lanzá la telaraña, columpiate entre los edificios con impulso de péndulo y soltate a toda velocidad para llegar lo más lejos que puedas. | [juanr8234](https://github.com/juanr8234) |
 | Trench Rush | Arcade | Metete en la trinchera espacial con tu caza y aguantá el asalto: derribá drones, esquivá rayos de energía que cruzan la trinchera y juntá baterías de escudo mientras la cosa se pone cada vez más rápida. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Circuit Breaker | Precisión | Llevá la señal por el circuito desde el pad de origen hasta el conector destino sin rozar las paredes: si chocás, volvés al inicio. Tu marca es el tiempo que tardás y las veces que chocaste. Inspirado en el Circuit Breaker de GTA Online. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
-| Ring Runner | Precisión | Un punto gira por un anillo blanco con una zona negra; tocá justo cuando la cruza. Cada acierto achica la zona y acelera el punto, así que aguantá el ritmo lo más que puedas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
+| Ring Runner | Precisión | La aguja de un reloj gira sin parar: tocá justo cuando cruza la ventana, mientras se abren complicaciones nuevas. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Final Sentence | Reflejos | Despertás con un revólver en la sien: escribí cada frase sin fallar porque cada error carga una bala en el tambor. Al terminar la frase se jala el gatillo, una ruleta rusa. Sobreviví y sumá frases. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | Pulso de Acero | Precisión | Una mano sostiene una katana en un dojo a oscuras: mantené el filo en equilibrio (péndulo invertido) inclinando izquierda y derecha, y aguantá lo máximo posible antes de que se caiga. Tu marca es el tiempo que la mantenés parada. | [matiasgzlez](https://github.com/matiasgzlez) |
 | Memoria de Color | Precisión | Un color aparece unos segundos y desaparece: recreálo de memoria moviendo los deslizadores de matiz, saturación y brillo. Tres rondas y tu puntaje es el promedio de aciertos. Descubrí qué tan fiable es tu ojo. | [matiasgzlez](https://github.com/matiasgzlez) |
@@ -94,6 +94,7 @@ Hecho con **Vite + TypeScript** (sin framework) y desplegado como sitio estátic
 | Viborita | Arcade | Una viborita que sigue al mouse por una arena redonda: comé para crecer y hacé que las demás choquen la cabeza contra tu cuerpo, porque la que choca se convierte en comida. Mantené apretado para el turbo, que va al doble pero te cuesta largo y deja comida atrás. Online en una arena abierta con gente de todos lados (y bots para que nunca esté vacía), o en salas con amigos donde gana la primera que llega a 600 de largo. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 | FlagQuest | Puzzle | Un atlas de papel viejo te muestra una bandera y tenés cinco segundos para elegir de qué país es entre cuatro. Cuanto más rápido acertás, más puntos; a medida que avanzás las opciones se parecen cada vez más y aparecen los territorios. Solo con tres vidas, o en salas con las mismas quince banderas para todos. | [emi1i0](https://github.com/emi1i0) |
 | Camaleón | Party | Escondidas con pintura en la casa de la abuela, el almacén y el club. Arrancás chiquito y blanco, como un maniquí de escritorio: copiá los colores de lo que tenés al lado, pintate cada parte del cuerpo, elegí una pose y quedate quieto mientras te buscan. Al que busca se le acaban las bolitas de pintura, y chiflarle cuando pasa cerca te suma puntos. Cada uno busca una vez. Inspirado en MECCHA CHAMELEON. Solo se juega en salas, de a dos o más. | [sandobaitt](https://github.com/sandobaitt) |
+| Buscaminas | Puzzle | El clásico de la compu del 95, con su ventana gris, sus contadores rojos y su carita. Cada número te dice cuántas minas tiene alrededor: marcalas con banderas y despejá el tablero lo más rápido que puedas. Ningún tablero te obliga a adivinar. Tres niveles, y en sala todos reciben el mismo. | [Facu-Basualdo](https://github.com/Facu-Basualdo) |
 
 ## Empezar
 

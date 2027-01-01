@@ -1,120 +1,131 @@
 import { SOUND_VOLUME } from "./constants";
 
 let audioCtx: AudioContext | null = null;
+let noiseBuffer: AudioBuffer | null = null;
 
-function getAudioContext(): AudioContext | null {
-  if (typeof window === "undefined") return null;
+function audio(): AudioContext | null {
   if (!audioCtx) {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-    if (AudioContextClass) audioCtx = new AudioContextClass();
+    const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    audioCtx = new Ctor();
   }
+  if (audioCtx.state === "suspended") void audioCtx.resume();
   return audioCtx;
 }
 
+function tone(ctx: AudioContext, type: OscillatorType, from: number, to: number, at: number, dur: number, vol: number): void {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + dur);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.linearRampToValueAtTime(vol, at + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+
+/** Ruido filtrado: la red, el viento del tiro, la gente. */
+function noise(ctx: AudioContext, type: BiquadFilterType, from: number, to: number, q: number, at: number, dur: number, vol: number, attack = 0.006): void {
+  if (!noiseBuffer) {
+    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer;
+  src.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = type;
+  filter.Q.value = q;
+  filter.frequency.setValueAtTime(from, at);
+  filter.frequency.exponentialRampToValueAtTime(to, at + dur);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.linearRampToValueAtTime(vol, at + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+  src.connect(filter).connect(gain).connect(ctx.destination);
+  src.start(at, Math.random() * 0.5);
+  src.stop(at + dur + 0.02);
+}
+
 export class SoundEffects {
-  private static resume(ctx: AudioContext): void {
-    if (ctx.state === "suspended") ctx.resume();
+  /** Blip de la cuenta regresiva (el mismo de todos los juegos). */
+  static playCountdownTick(): void {
+    const ctx = audio();
+    if (ctx) tone(ctx, "sine", 750, 750, ctx.currentTime, 0.05, 0.08);
   }
 
-  /** Whoosh of the ball being launched. */
-  static playLaunch(): void {
-    const ctx = getAudioContext();
+  /** Piolin que se suelta y el aire de la pelota. */
+  static playLaunch(speed: number): void {
+    const ctx = audio();
     if (!ctx) return;
-    this.resume(ctx);
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(300, now);
-    osc.frequency.exponentialRampToValueAtTime(700, now + 0.12);
-    gain.gain.setValueAtTime(SOUND_VOLUME * 0.5, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.14);
+    const t = ctx.currentTime;
+    const k = Math.min(1, speed / 1650);
+    noise(ctx, "bandpass", 500, 1500 + k * 900, 1.2, t, 0.2, SOUND_VOLUME * (0.5 + k * 0.5), 0.03);
+    tone(ctx, "triangle", 190, 330 + k * 120, t, 0.09, SOUND_VOLUME * 0.5);
   }
 
-  /** Short click for wall / rim bounces. */
-  static playBounce(): void {
-    const ctx = getAudioContext();
+  /** Pelota contra el cemento: golpe hueco, mas grave que fuerte. */
+  static playWall(speed: number): void {
+    const ctx = audio();
     if (!ctx) return;
-    this.resume(ctx);
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(120, now + 0.08);
-    gain.gain.setValueAtTime(SOUND_VOLUME * 0.6, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.09);
+    const t = ctx.currentTime;
+    const k = Math.min(1, speed / 1100);
+    tone(ctx, "sine", 210, 88, t, 0.13, SOUND_VOLUME * (0.4 + k));
+    noise(ctx, "lowpass", 1100, 300, 0.7, t, 0.05, SOUND_VOLUME * (0.25 + k * 0.5));
   }
 
-  /** Swish of a made basket. */
+  /** Fierro del aro: parciales que no afinan entre si. */
+  static playRim(speed: number): void {
+    const ctx = audio();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const v = SOUND_VOLUME * (0.25 + Math.min(1, speed / 900) * 0.6);
+    tone(ctx, "sine", 412, 404, t, 0.34, v);
+    tone(ctx, "sine", 1093, 1080, t, 0.24, v * 0.55);
+    tone(ctx, "sine", 1871, 1850, t, 0.15, v * 0.35);
+    tone(ctx, "triangle", 170, 110, t, 0.07, v);
+  }
+
+  /** La red: un chasquido de aire que se cierra. */
+  static playNet(k = 1): void {
+    const ctx = audio();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noise(ctx, "bandpass", 3400, 1300, 0.9, t, 0.2, SOUND_VOLUME * 1.5 * k, 0.018);
+    noise(ctx, "highpass", 4200, 5200, 0.5, t + 0.03, 0.1, SOUND_VOLUME * 0.5 * k, 0.02);
+  }
+
   static playScore(): void {
-    const ctx = getAudioContext();
+    const ctx = audio();
     if (!ctx) return;
-    this.resume(ctx);
-    const now = ctx.currentTime;
-    const notes = [523.25, 659.25]; // C5, E5
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, now + idx * 0.07);
-      gain.gain.setValueAtTime(SOUND_VOLUME * 0.8, now + idx * 0.07);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.2);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.07);
-      osc.stop(now + idx * 0.07 + 0.2);
-    });
+    this.playNet();
+    const t = ctx.currentTime + 0.05;
+    tone(ctx, "triangle", 523.25, 523.25, t, 0.16, SOUND_VOLUME * 0.55);
+    tone(ctx, "triangle", 659.25, 659.25, t + 0.07, 0.2, SOUND_VOLUME * 0.55);
   }
 
-  /** Rising arpeggio for a perfect (no-rim) basket, pitch grows with the streak. */
+  /** Limpia: la red sola, un arpegio que sube con la racha y, mas arriba, la gente. */
   static playPerfect(streak: number): void {
-    const ctx = getAudioContext();
+    const ctx = audio();
     if (!ctx) return;
-    this.resume(ctx);
-    const now = ctx.currentTime;
-    const base = 523.25 * Math.pow(1.06, Math.min(streak, 10)); // creep upward per combo
-    const notes = [base, base * 1.25, base * 1.5];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, now + idx * 0.06);
-      gain.gain.setValueAtTime(SOUND_VOLUME * 0.85, now + idx * 0.06);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.22);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.06);
-      osc.stop(now + idx * 0.06 + 0.22);
-    });
+    this.playNet(1.2);
+    const t = ctx.currentTime + 0.04;
+    const base = 523.25 * Math.pow(1.06, Math.min(streak, 10));
+    [1, 1.25, 1.5, 2].slice(0, streak > 2 ? 4 : 3).forEach((k, i) => tone(ctx, "triangle", base * k, base * k, t + i * 0.06, 0.24, SOUND_VOLUME * 0.7));
+    if (streak < 2) return;
+    const crowd = Math.min(1, (streak - 1) / 5);
+    for (const f of [620, 980, 1500]) noise(ctx, "bandpass", f, f * 1.25, 3.5, t, 0.5 + crowd * 0.6, SOUND_VOLUME * (0.25 + crowd * 0.5), 0.12);
   }
 
-  /** Descending tones when the ball is lost. */
+  /** Se fue: tres notas que bajan. */
   static playMiss(): void {
-    const ctx = getAudioContext();
+    const ctx = audio();
     if (!ctx) return;
-    this.resume(ctx);
-    const now = ctx.currentTime;
-    const notes = [392.0, 311.13, 233.08]; // G4, Eb4, Bb3
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "square";
-      osc.frequency.setValueAtTime(freq, now + idx * 0.12);
-      gain.gain.setValueAtTime(SOUND_VOLUME * 0.5, now + idx * 0.12);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.25);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.12);
-      osc.stop(now + idx * 0.12 + 0.25);
-    });
+    const t = ctx.currentTime;
+    [392, 311.13, 233.08].forEach((f, i) => tone(ctx, "triangle", f, f * 0.97, t + i * 0.13, 0.28, SOUND_VOLUME * 0.7));
   }
 }

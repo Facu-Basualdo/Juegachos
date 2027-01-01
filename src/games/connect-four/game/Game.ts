@@ -6,6 +6,7 @@ import {
   COUNTDOWN_LABELS,
   COUNTDOWN_STEP,
   MAX_DT,
+  RELEASE_SOLO_S,
   SOLO_RESULT_MS,
 } from "./constants";
 import { Hud } from "./Hud";
@@ -291,6 +292,7 @@ export class Game {
     this.busy = true;
     this.aiRoomScore = score;
     this.renderSolo();
+    this.hud.holdResult(); // que se vea el final antes de pasar a mirar otra mesa
     this.room!.reportScore(score);
     this.beginSpectating();
   }
@@ -368,7 +370,10 @@ export class Game {
   private renderSolo(): void {
     const state = this.soloState;
     if (!state) return;
-    this.hud.renderBoard(state.cells, { winningLine: state.winningLine });
+    this.hud.renderBoard(state.cells, {
+      winningLine: state.winningLine,
+      releaseAfter: RELEASE_SOLO_S,
+    });
 
     const myTurn =
       this.state === "playing" &&
@@ -387,11 +392,11 @@ export class Game {
       this.hud.setBest(this.best !== null ? `MEJOR: ${this.best}` : "MEJOR: --");
     }
 
-    if (state.winner === HUMAN) this.hud.setStatus("GANASTE", true);
-    else if (state.winner === AI) this.hud.setStatus("PERDISTE");
+    if (state.winner === HUMAN) this.hud.setStatus("GANASTE", true, HUMAN);
+    else if (state.winner === AI) this.hud.setStatus("PERDISTE", false, AI);
     else if (state.draw) this.hud.setStatus("EMPATE");
-    else if (state.turn === HUMAN) this.hud.setStatus("TU TURNO", true);
-    else this.hud.setStatus("PIENSA LA IA");
+    else if (state.turn === HUMAN) this.hud.setStatus("TU TURNO", true, HUMAN);
+    else this.hud.setStatus("PIENSA LA IA", false, AI);
   }
 
   // ---------- Timers ----------

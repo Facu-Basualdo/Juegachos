@@ -2,11 +2,13 @@ import * as THREE from "three";
 import { getDotTexture } from "./dotTexture";
 import {
   CAMERA_Z,
-  FIELD_HALF_HEIGHT,
-  FIELD_HALF_WIDTH,
+  CORRIDOR_COLOR,
+  FIELD_HALF_LONG,
+  FIELD_HALF_SHORT,
   FOG_FAR,
   STAR_COUNT,
 } from "./constants";
+import type { Layout } from "./layout";
 
 const STAR_DEPTH = FOG_FAR * 0.95;
 const STAR_WRAP = STAR_DEPTH + CAMERA_Z + 10;
@@ -242,8 +244,15 @@ export class Space {
     // --- Starfield ---
     this.starPositions = new Float32Array(STAR_COUNT * 3);
     for (let i = 0; i < STAR_COUNT; i++) {
-      this.starPositions[i * 3] = (Math.random() * 2 - 1) * FIELD_HALF_WIDTH * 3.2;
-      this.starPositions[i * 3 + 1] = (Math.random() * 2 - 1) * FIELD_HALF_HEIGHT * 3.2;
+      // Ninguna adentro del corredor: al llegar a la camara tapaban los carriles.
+      let x = 0;
+      let y = 0;
+      while (Math.abs(x) < FIELD_HALF_LONG && Math.abs(y) < FIELD_HALF_SHORT) {
+        x = (Math.random() * 2 - 1) * FIELD_HALF_LONG * 3.2;
+        y = (Math.random() * 2 - 1) * FIELD_HALF_SHORT * 3.2;
+      }
+      this.starPositions[i * 3] = x;
+      this.starPositions[i * 3 + 1] = y;
       this.starPositions[i * 3 + 2] = CAMERA_Z - Math.random() * STAR_DEPTH;
     }
     const starGeom = new THREE.BufferGeometry();
@@ -262,16 +271,15 @@ export class Space {
     this.group.add(this.stars);
 
     // --- Corridor rings (rectangular outlines scrolling toward the camera) ---
-    const w = FIELD_HALF_WIDTH;
-    const h = FIELD_HALF_HEIGHT;
+    // Rectangulo unitario: setLayout lo escala a la medida del corredor.
     const ringGeom = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-w, -h, 0),
-      new THREE.Vector3(w, -h, 0),
-      new THREE.Vector3(w, h, 0),
-      new THREE.Vector3(-w, h, 0),
+      new THREE.Vector3(-1, -1, 0),
+      new THREE.Vector3(1, -1, 0),
+      new THREE.Vector3(1, 1, 0),
+      new THREE.Vector3(-1, 1, 0),
     ]);
     const ringMat = new THREE.LineBasicMaterial({
-      color: 0x2f6f9e,
+      color: CORRIDOR_COLOR,
       transparent: true,
       opacity: 0.4,
       fog: true,
@@ -284,6 +292,12 @@ export class Space {
     }
 
     this.buildVista();
+  }
+
+  /** Acomoda el corredor y las estrellas a la orientacion de la pantalla. */
+  setLayout(layout: Layout): void {
+    for (const ring of this.rings) ring.scale.set(layout.halfW, layout.halfH, 1);
+    this.stars.rotation.z = layout.portrait ? Math.PI / 2 : 0;
   }
 
   /** A huge close Saturn (partly in frame) with banded rings + a distant moon. */

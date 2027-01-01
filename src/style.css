@@ -178,6 +178,30 @@ a {
   .topbar__server {
     padding: 9px 11px;
   }
+
+  /* La barra no entra en una fila: logo, estado y nombre arriba, los links abajo. */
+  .topbar {
+    flex-wrap: wrap;
+    gap: 14px 12px;
+  }
+
+  .topbar__right {
+    display: contents;
+  }
+
+  .topbar__name {
+    flex: 1 1 90px;
+    min-width: 0;
+    max-width: 200px;
+  }
+
+  .topbar__right .topbar__links {
+    flex: 1 1 100%;
+  }
+
+  .topbar__links {
+    gap: 20px;
+  }
 }
 
 /* ---------- Contenido ---------- */
@@ -391,6 +415,11 @@ a {
 @media (max-width: 760px) {
   .banners-row {
     flex-direction: column;
+  }
+
+  /* En columna el flex-basis 0 de arriba seria la ALTURA: los dejaba en 48px, cortados. */
+  .banners-row>* {
+    flex: none;
   }
 }
 

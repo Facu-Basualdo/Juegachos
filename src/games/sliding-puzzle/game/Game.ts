@@ -3,7 +3,8 @@ import {
   BEST_KEY_PREFIX, 
   COUNTDOWN_LABELS, 
   COUNTDOWN_STEP, 
-  MAX_DT 
+  MAX_DT,
+  RETRY_TAP_GUARD_MS,
 } from "./constants";
 import { Hud } from "./Hud";
 import { SoundEffects } from "./SoundEffects";
@@ -50,6 +51,8 @@ export class Game {
   private countdownTime: number = 0;
   /** Last countdown index that played a tick, so each number sounds once. */
   private lastCountdownIndex = -1;
+  /** `performance.now()` de la victoria: descarta el toque de mas que reiniciaria. */
+  private wonAt = 0;
 
   constructor(container: HTMLElement) {
     this.hud = new Hud(container);
@@ -91,6 +94,7 @@ export class Game {
   private handlePointerDown = (e: PointerEvent): void => {
     if ((e.target as HTMLElement).closest(".overlay__size-selector")) return;
     if (this.state === "victory" && this.room) return;
+    if (this.state === "victory" && performance.now() - this.wonAt < RETRY_TAP_GUARD_MS) return;
     if (this.state === "ready" || this.state === "victory") this.beginCountdown();
   };
 
@@ -154,7 +158,7 @@ export class Game {
     this.hud.setupBoard(this.size, this.handleTileClick);
     this.initBoard();
     this.scrambleBoard();
-    this.hud.renderBoard(this.grid, this.size);
+    this.hud.renderBoard(this.grid);
   }
 
   /**
@@ -183,7 +187,7 @@ export class Game {
     this.hud.showCountdown(null);
     this.hud.hideOverlay();
     this.hud.setupBoard(this.size, this.handleTileClick);
-    this.hud.renderBoard(this.grid, this.size);
+    this.hud.renderBoard(this.grid);
     this.hud.updateStats(this.moves, this.elapsedTime);
     return true;
   }
@@ -255,9 +259,11 @@ export class Game {
     }
   }
 
-  private handleTileClick = (row: number, col: number): void => {
-    if (this.state !== "playing") return;
+  /** Devuelve true si el toque fue de la partida (el tablero corta su propagacion). */
+  private handleTileClick = (row: number, col: number): boolean => {
+    if (this.state !== "playing") return false;
     this.slideTile(row, col);
+    return true;
   };
 
   private slideTile(row: number, col: number): void {
@@ -304,14 +310,18 @@ export class Game {
 
     if (moved) {
       this.moves++;
-      SoundEffects.playSlide();
-      this.hud.renderBoard(this.grid, this.size);
+      const { moved: count, seated } = this.hud.renderBoard(this.grid);
+      SoundEffects.playSlide(count, seated);
       this.hud.updateStats(this.moves, this.elapsedTime);
       this.saveRun();
 
       if (this.checkWin()) {
         this.handleVictory();
       }
+    } else {
+      // Ficha que no esta en linea con el hueco: avisa, pero no cuenta como movimiento.
+      this.hud.rejectTile(row, col);
+      SoundEffects.playBlocked();
     }
   }
 
@@ -331,6 +341,7 @@ export class Game {
 
   private handleVictory(): void {
     this.state = "victory";
+    this.wonAt = performance.now();
     SoundEffects.playVictory();
     // La partida de la ronda termino: un reload ya no debe retomarla.
     if (this.room) clearRoomRun(this.room, "sliding-puzzle");

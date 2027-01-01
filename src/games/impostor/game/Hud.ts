@@ -1,6 +1,6 @@
 import { bookingNumber, mugshot } from "./avatar";
 import { MAX_WORD_LEN } from "./constants";
-import type { ImState, ImYou } from "./ImpostorTransport";
+import type { ImGameover, ImState, ImYou } from "./ImpostorTransport";
 
 const ESCAPE: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 function esc(s: string): string {
@@ -20,6 +20,8 @@ function phaseLabel(s: ImState): string {
       return "Adivinanza";
     case "result":
       return "Resultado";
+    case "over":
+      return "Final";
     default:
       return "";
   }
@@ -516,6 +518,85 @@ export class Hud {
         <div class="im__result-winner">${winners}</div>
         <div class="im__scores">${scoreRows}</div>
         <div class="im__stamp im__stamp--closed">Caso cerrado</div>
+      </div>`;
+  }
+
+  // ---------- Vista: final del partido (el veredicto) ----------
+
+  /**
+   * Quien gano el partido y por que (issue #163). Antes no habia: al cerrar la ultima
+   * ronda el RoomOverlay tapaba todo con el puntaje de sala (`jugadores - puesto`), y
+   * nunca se veian los puntos reales de Impostor ni quien los habia sacado.
+   */
+  renderFinal(result: ImGameover, me: string): void {
+    this.me = me;
+    this.panelMode = "final";
+    this.phaseEl.textContent = "Final";
+    this.root.dataset.phase = "over";
+    this.clearClock();
+    this.showStage();
+
+    const ranking = result.ranking;
+    const winners = ranking.filter((r) => r.place === 1);
+    const names = winners.map((w) => `<strong>${esc(w.nickname)}</strong>`);
+    const title =
+      winners.length === 1
+        ? `Gana ${esc(winners[0].nickname)}`
+        : winners.length > 1
+          ? "Empate en el primer puesto"
+          : "Partido terminado";
+
+    // Si el primero empato en puntos con alguien, se explica con que se desempato.
+    let tiebreak = "";
+    const first = winners[0];
+    const tiedOnPoints = first ? ranking.filter((r) => r !== first && r.total === first.total) : [];
+    if (first && tiedOnPoints.length > 0) {
+      const second = tiedOnPoints[0];
+      if (winners.length > 1) {
+        const list = `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+        tiebreak = `${list} terminaron iguales en puntos, en &laquo;lo vio&raquo; y en veces descubiertos: comparten el primer puesto.`;
+      } else if (first.saw !== second.saw) {
+        tiebreak = `Empate en ${first.total} puntos con <strong>${esc(second.nickname)}</strong>: lo desempat&oacute; que <strong>${esc(first.nickname)}</strong> descubri&oacute; al impostor m&aacute;s veces (${first.saw} contra ${second.saw}).`;
+      } else {
+        tiebreak = `Empate en ${first.total} puntos con <strong>${esc(second.nickname)}</strong>: lo desempat&oacute; que descubrieron menos veces a <strong>${esc(first.nickname)}</strong> siendo impostor (${first.caught} contra ${second.caught}).`;
+      }
+    }
+
+    const faces = winners
+      .map((w) =>
+        mugCard(w.nickname, "im-mug--verdict", `<span class="im__stamp im__stamp--mug is-winner">Ganador</span>`),
+      )
+      .join("");
+
+    const rows = ranking
+      .map((r) => {
+        const cls = ["im__score", "im__score--final"];
+        if (r.nickname === me) cls.push("is-me");
+        if (r.place === 1) cls.push("is-winner");
+        const stats = [
+          r.saw > 0 ? `<span class="im__score-eye">lo vio ${r.saw === 1 ? "1 vez" : `${r.saw} veces`}</span>` : "",
+          r.caught > 0
+            ? `<span class="im__score-caught">descubierto ${r.caught === 1 ? "1 vez" : `${r.caught} veces`}</span>`
+            : "",
+        ].join("");
+        return `
+          <div class="${cls.join(" ")}">
+            <span class="im__score-place">${r.place}&ordm;</span>
+            <span class="im__score-name">${esc(r.nickname)}${stats}</span>
+            <span class="im__score-pts">${r.total} <small>${r.total === 1 ? "pto" : "ptos"}</small></span>
+          </div>`;
+      })
+      .join("");
+
+    this.panelEl.innerHTML = `
+      <div class="im__result is-final">
+        <div class="im__file-kicker">Cierre del partido &middot; ${ranking.length} sospechosos</div>
+        <div class="im__result-title">${title}</div>
+        <div class="im__verdict">${faces}</div>
+        ${tiebreak ? `<p class="im__final-tiebreak">${tiebreak}</p>` : ""}
+        <div class="im__scores">${rows}</div>
+        <p class="im__final-rule">Desempate: m&aacute;s puntos, despu&eacute;s m&aacute;s veces &laquo;lo vio&raquo;, despu&eacute;s menos veces descubierto como impostor.</p>
+        <div class="im__stamp im__stamp--closed">Partido cerrado</div>
       </div>`;
   }
 

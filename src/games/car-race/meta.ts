@@ -4,13 +4,15 @@ import type { GameScoring } from "../../shared/scoring-core";
 export const meta: GameEntry = {
   id: "car-race",
   title: "Neon Drift",
-  description: "Carrera 2D de drift: 6 circuitos (Mónaco, Shanghái, Silverstone y más) con boosts, conos y barreras, ranking por pista y salas online.",
+  description: "Carreras de derrape en una ciudad de noche y mojada: 6 circuitos, mini turbos por derrapar, fantasma de tu mejor carrera, ranking por pista y salas online.",
   path: "/games/car-race/",
-  controls: "Flechas o WASD para acelerar y girar; derrapá en las curvas.",
+  controls: "Flechas o WASD para manejar. Mantené Espacio o Shift al doblar para derrapar y soltá para largar el turbo.",
   howTo: {
-    intro: "Carrera de drift en circuitos de neón: acelerá, doblá y derrapá en las curvas para bajar el tiempo.",
+    intro: "Derrapá en las curvas para cargar el turbo y soltá a la salida. Rozar la pared te frena.",
     actions: [
-      { title: "Manejar", icons: ["arrows", "wasd", "tap"], note: "en el celu, con los botones" },
+      { title: "Manejar", icons: ["arrows", "wasd", "tap"], note: "en el celu acelera solo" },
+      { title: "Derrapar", icons: ["space", "key:SHIFT", "btn:DERRAPE"], note: "mantené al doblar, soltá: turbo" },
+      { title: "Frenar", icons: ["arrow-down", "key:S", "btn:FRENO"] },
     ],
   },
   accent: "#00f0ff",
@@ -24,6 +26,8 @@ export const meta: GameEntry = {
 
 export const scoring: GameScoring = {
   direction: "lower",
+  // Temporada 2: con derrape y mini turbo los tiempos de antes no son comparables.
+  season: "2",
   // Un ranking independiente por circuito (variante = id de la pista).
   variants: ["monaco", "shanghai", "silverstone", "red-dune", "glacier-loop", "magma-eight"],
   variantLabel: (v) =>

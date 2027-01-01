@@ -3,8 +3,8 @@ import { getNickname } from "./nickname";
 
 /**
  * Feedback de los jugadores, guardado en la tabla `feedback` de Supabase
- * (`supabase/feedback.sql`). Es privado: el navegador escribe y no lee; se mira desde
- * el panel de Supabase. Lo usan `FeedbackPanel` (game over y resultados de sala) y el
+ * (`supabase/feedback.sql`). Es privado: el navegador escribe y no lee; se mira en
+ * /reportes/ (con clave, ver `supabase/reportes.sql`) o en el panel de Supabase. Lo usan `FeedbackPanel` (game over y resultados de sala) y el
  * formulario de la landing.
  *
  * Degrada como el ranking: sin credenciales no hay panel. Si la tabla todavia no existe

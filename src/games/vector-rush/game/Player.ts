@@ -1,17 +1,13 @@
 import * as THREE from "three";
 import {
-  FIELD_HALF_HEIGHT,
-  FIELD_HALF_WIDTH,
   PLAYER_HALF_HEIGHT,
   PLAYER_HALF_WIDTH,
   PLAYER_MOVE_SPEED,
-  PLAYER_SMOOTHING,
   PLAYER_Z,
 } from "./constants";
+import type { Layout } from "./layout";
 import { clamp } from "./mathUtils";
-
-const MAX_X = FIELD_HALF_WIDTH - PLAYER_HALF_WIDTH;
-const MAX_Y = FIELD_HALF_HEIGHT - PLAYER_HALF_HEIGHT;
+import { stepAxis, type AxisState } from "./shipMotion";
 
 // Ship look: gunmetal hull (lit) with subtle steel panel lines, a tinted-glass
 // canopy and amber charged cannons — a grounded star-fighter palette, no neon.
@@ -36,8 +32,8 @@ function makeHullMaterial(): THREE.MeshStandardMaterial {
 export class Player {
   readonly object: THREE.Group;
 
-  private velX = 0;
-  private velY = 0;
+  private readonly axisX: AxisState = { pos: 0, vel: 0 };
+  private readonly axisY: AxisState = { pos: 0, vel: 0 };
   private readonly disposables: Array<THREE.BufferGeometry | THREE.Material> = [];
   private readonly enginePortsLocal = [
     new THREE.Vector3(-0.13, 0, 1.06),
@@ -73,25 +69,21 @@ export class Player {
   }
 
   reset(): void {
-    this.velX = 0;
-    this.velY = 0;
+    this.axisX.pos = this.axisX.vel = 0;
+    this.axisY.pos = this.axisY.vel = 0;
     this.object.position.set(0, 0, PLAYER_Z);
     this.object.rotation.set(0, 0, 0);
   }
 
-  update(dt: number, dirX: number, dirY: number): void {
-    const targetVX = dirX * PLAYER_MOVE_SPEED;
-    const targetVY = dirY * PLAYER_MOVE_SPEED;
-    const k = Math.min(1, PLAYER_SMOOTHING * dt);
-    this.velX += (targetVX - this.velX) * k;
-    this.velY += (targetVY - this.velY) * k;
-
-    this.object.position.x = clamp(this.object.position.x + this.velX * dt, -MAX_X, MAX_X);
-    this.object.position.y = clamp(this.object.position.y + this.velY * dt, -MAX_Y, MAX_Y);
+  update(dt: number, dirX: number, dirY: number, layout: Layout): void {
+    stepAxis(this.axisX, dirX, dt, layout.halfW - PLAYER_HALF_WIDTH);
+    stepAxis(this.axisY, dirY, dt, layout.halfH - PLAYER_HALF_HEIGHT);
+    this.object.position.x = this.axisX.pos;
+    this.object.position.y = this.axisY.pos;
 
     // Bank into the turn and pitch with vertical motion for a lively feel.
-    this.object.rotation.z = clamp(-this.velX / PLAYER_MOVE_SPEED, -1, 1) * 0.5;
-    this.object.rotation.x = clamp(this.velY / PLAYER_MOVE_SPEED, -1, 1) * 0.35;
+    this.object.rotation.z = clamp(-this.axisX.vel / PLAYER_MOVE_SPEED, -1, 1) * 0.5;
+    this.object.rotation.x = clamp(this.axisY.vel / PLAYER_MOVE_SPEED, -1, 1) * 0.35;
   }
 
   /** Builds the composite ship model out of primitives. */
@@ -126,7 +118,7 @@ export class Player {
     this.addWing(1);
     this.addWing(-1);
 
-    // --- Twin engine nozzles glowing at the rear (visible from the chase cam). ---
+    // --- Twin engine nozzles glowing at the rear (visible from behind). ---
     const nozzleMat = new THREE.MeshBasicMaterial({ color: 0x081014 });
     this.disposables.push(nozzleMat);
     const glowMat = new THREE.MeshBasicMaterial({
@@ -154,7 +146,8 @@ export class Player {
 
     // Forward-facing headlight so approaching obstacles emerge lit from the dark.
     // Moved further forward (-6.0) so it lights the tunnel ahead without over-exposing the ship's fuselage.
-    const headlight = new THREE.PointLight(0x9fe0ff, 45, 60, 2);
+    // Soft decay: with the physical one, debris passing close burned to a white blob over the lanes.
+    const headlight = new THREE.PointLight(0x9fe0ff, 9, 60, 1.2);
     headlight.position.set(0, 0.4, -6.0);
     this.object.add(headlight);
     // Small engine glow lighting the ship's own tail (dimmed from 2 to 0.25 to prevent washing out the metal panel edges).

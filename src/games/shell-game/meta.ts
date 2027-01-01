@@ -4,7 +4,7 @@ import type { GameScoring } from "../../shared/scoring-core";
 export const meta: GameEntry = {
   id: "shell-game",
   title: "El Trile",
-  description: "Sigue con la mirada el vaso que oculta la moneda. !Cada nivel mezcla mas rapido, hace mas pases y agrega mas vasos!",
+  description: "Seguí con la mirada el vaso que esconde la moneda en la mesita de un trilero. Cada nivel mezcla más rápido, hace más pases y suma vasos.",
   path: "/games/shell-game/",
   controls: "Clic o toque en el vaso que oculta la moneda.",
   howTo: {

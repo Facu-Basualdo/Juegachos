@@ -1,4 +1,5 @@
 import type { GameEntry } from "../../games";
+import type { GameScoring } from "../../shared/scoring-core";
 
 export const meta: GameEntry = {
   id: "pizza-express",
@@ -24,5 +25,6 @@ export const meta: GameEntry = {
   roomTimeLimitSec: 150,
 };
 
-// Puntaje = puntos por entregas (con combo). Mayor es mejor → board por defecto,
-// así que no se declara `scoring`.
+// Puntaje = puntos por entregas (con combo). Temporada 2: se corrigió el ritmo de filas y
+// clientes (antes se iban separando solos), así que las marcas viejas no son comparables.
+export const scoring: GameScoring = { direction: "higher", season: "2" };

@@ -1319,6 +1319,7 @@ class RoomModeController implements RoomMode, RoomHub {
       }),
       counts,
       voters,
+      me: this.me,
       myVote,
       onVote: (id) => {
         void castVote(this.code, voteRound, this.me, id).then((ok) => {

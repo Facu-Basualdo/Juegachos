@@ -1,98 +1,65 @@
-import { LANE_X } from "./constants";
+import { LANE_X, MAX_BALL_X } from "./constants";
+import type { Steering } from "./Run";
 
-/** Turns keyboard steering plus mouse/touch cursor-follow into steering input,
- *  and an "any input" signal used to start / restart the run.
+/** Parte del ancho (y tope en px) que hay que recorrer del centro a un carril de afuera. */
+const SPAN_RATIO = 0.36;
+const SPAN_MAX_PX = 280;
+
+/**
+ * Manejo lateral. Teclado: mantener izquierda / derecha. Mouse o dedo: la bola va hacia
+ * donde esta el puntero. Gana lo ultimo que se uso: tocar una tecla suelta al puntero
+ * hasta que se vuelva a mover (si no, al soltar la tecla la bola volveria al cursor).
  *
- *  Keyboard: hold Left/A or Right/D to steer. Mouse/touch: the ball follows the
- *  horizontal position of the cursor (move the mouse or drag to pick a lane). */
+ * Escucha el puntero en el `container` y no en el canvas: el dedo que arranca la partida
+ * se apoya sobre el overlay, y sus movimientos siguen llegando desde ahi.
+ */
 export class InputController {
-  private readonly target: HTMLElement;
-  private readonly onAnyInput: () => void;
+  readonly steering: Steering = { dir: 0, target: null };
+  private left = false;
+  private right = false;
 
-  private activeKeys = new Set<string>();
-  /** World-space X the ball should ease toward from the mouse, or null when the
-   *  pointer hasn't been used yet (keyboard-only players stay unaffected). */
-  private pointerTargetX: number | null = null;
-
-  constructor(target: HTMLElement, onAnyInput: () => void) {
-    this.target = target;
-    this.onAnyInput = onAnyInput;
+  constructor(container: HTMLElement) {
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
-    target.addEventListener("pointerdown", this.onPointerDown);
-    target.addEventListener("pointermove", this.onPointerMove);
+    window.addEventListener("blur", this.onBlur);
+    container.addEventListener("pointerdown", this.onPointer);
+    container.addEventListener("pointermove", this.onPointer);
   }
 
-  dispose(): void {
-    window.removeEventListener("keydown", this.onKeyDown);
-    window.removeEventListener("keyup", this.onKeyUp);
-    this.target.removeEventListener("pointerdown", this.onPointerDown);
-    this.target.removeEventListener("pointermove", this.onPointerMove);
-  }
-
+  /** Al largar: el toque que arranco la partida no cuenta como un destino. */
   reset(): void {
-    this.activeKeys.clear();
+    this.steering.target = null;
   }
 
-  /** Returns 0, kept for backward compatibility in Game.ts calls. */
-  consumeSteer(): number {
-    return 0;
+  private setKey(code: string, down: boolean): boolean {
+    const isLeft = code === "ArrowLeft" || code === "KeyA";
+    if (!isLeft && code !== "ArrowRight" && code !== "KeyD") return false;
+    if (isLeft) this.left = down;
+    else this.right = down;
+    // Con las dos apretadas manda la ultima.
+    if (down) this.steering.dir = isLeft ? -1 : 1;
+    else this.steering.dir = this.left ? -1 : this.right ? 1 : 0;
+    return true;
   }
 
-  /** Returns -1 for left steering, 1 for right steering, or 0 for none
-   *  (keyboard only; mouse steering goes through getPointerTargetX). */
-  getSteerDir(): number {
-    if (this.activeKeys.has("left")) return -1;
-    if (this.activeKeys.has("right")) return 1;
-    return 0;
-  }
-
-  /** World X the ball should ease toward from the cursor, or null if the mouse
-   *  hasn't been used. Keyboard steering takes priority over this in Game.ts. */
-  getPointerTargetX(): number | null {
-    return this.pointerTargetX;
-  }
-
-  /** Maps a screen X to a target lane X: screen edges map to the outer lanes. */
-  private updatePointerTarget(clientX: number): void {
-    const normalized = (clientX / window.innerWidth) * 2 - 1; // -1..1
-    this.pointerTargetX = normalized * LANE_X;
-  }
-
-  private onKeyDown = (e: KeyboardEvent): void => {
-    if (e.code === "ArrowLeft" || e.code === "KeyA") {
-      e.preventDefault();
-      this.activeKeys.delete("right");
-      this.activeKeys.add("left");
-      // Last input wins: using the keyboard disables mouse-follow until the
-      // mouse moves again, so releasing a key doesn't snap the ball back to the
-      // cursor (which made keyboard steering feel like it did nothing).
-      this.pointerTargetX = null;
-      this.onAnyInput();
-    } else if (e.code === "ArrowRight" || e.code === "KeyD") {
-      e.preventDefault();
-      this.activeKeys.delete("left");
-      this.activeKeys.add("right");
-      this.pointerTargetX = null;
-      this.onAnyInput();
-    }
-  };
-
-  private onKeyUp = (e: KeyboardEvent): void => {
-    if (e.code === "ArrowLeft" || e.code === "KeyA") {
-      this.activeKeys.delete("left");
-    } else if (e.code === "ArrowRight" || e.code === "KeyD") {
-      this.activeKeys.delete("right");
-    }
-  };
-
-  private onPointerDown = (e: PointerEvent): void => {
+  private readonly onKeyDown = (e: KeyboardEvent): void => {
+    if (e.repeat || e.target instanceof HTMLInputElement || !this.setKey(e.code, true)) return;
     e.preventDefault();
-    this.updatePointerTarget(e.clientX);
-    this.onAnyInput();
+    this.steering.target = null;
   };
 
-  private onPointerMove = (e: PointerEvent): void => {
-    this.updatePointerTarget(e.clientX);
+  private readonly onKeyUp = (e: KeyboardEvent): void => {
+    this.setKey(e.code, false);
+  };
+
+  private readonly onBlur = (): void => {
+    this.left = this.right = false;
+    this.steering.dir = 0;
+  };
+
+  private readonly onPointer = (e: PointerEvent): void => {
+    const span = Math.min(window.innerWidth * SPAN_RATIO, SPAN_MAX_PX);
+    const x = ((e.clientX - window.innerWidth / 2) / span) * LANE_X;
+    this.steering.target = Math.max(-MAX_BALL_X, Math.min(MAX_BALL_X, x));
   };
 }

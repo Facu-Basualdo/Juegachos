@@ -61,6 +61,9 @@ export const TELEGRAPH_MIN = 0.52;
  * below 10/s because a full room (8 pirates) multiplies it against the Realtime
  * server's per-second message cap for the channel, which drops the socket. */
 export const NET_SEND_MS = 100;
+/** Same, when the link is the game server (`/cannondodge` relay): there is no
+ * per-channel cap there, so the rivals move smoother (~15/s). */
+export const NET_SEND_SERVER_MS = 66;
 /** A still pirate re-sends at most this often (ms): a keepalive, so an idle or
  * sunk player doesn't burn the channel's budget at the full rate. Must stay well
  * under REMOTE_STALE_MS or the others would purge him. */
@@ -69,6 +72,11 @@ export const NET_IDLE_MS = 1000;
  * purpose: a couple of seconds of network hiccup should not make a rival vanish
  * — he just holds his last position until the next snapshot arrives. */
 export const REMOTE_STALE_MS = 6000;
+
+/** Room mode: every pirate starts on a ring around the centre, at his seat's
+ * angle, instead of all of them stacked on the exact same point. Inside
+ * AIM_SPREAD, so the start is as exposed as the centre. */
+export const SPAWN_RING_RADIUS = 96;
 
 /** Bandana palette — one distinct colour per player (by seat order). */
 export const BANDANA_COLORS = [

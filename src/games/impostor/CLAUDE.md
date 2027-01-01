@@ -83,9 +83,24 @@ secreta solo aparece en `im:state` en la fase `result` (ya termino la ronda, se 
    Desenlaces (`ImOutcomeKind`): `impostor-survived` (no fue el mas votado), `impostor-guessed`
    (descubierto pero adivino), `impostor-caught` (descubierto y fallo). Luego: quedan rondas ->
    `reveal`; si no -> `over`.
-7. `over` — `im:gameover` con ranking por puntaje total; cada cliente reporta su placement.
-   **Los empates comparten puesto** (1, 1, 3): con el puesto por indice, dos jugadores con el
-   mismo total se llevaban distinto puntaje de sala segun el orden del roster.
+7. `over` — `im:gameover` con el ranking final; cada cliente reporta su placement.
+   - **Desempate** (issue #163; con 3 rondas y 0-4 puntos por ronda los empates en el total
+     eran moneda corriente): mas puntos, despues mas veces **"lo vio"** (`saw`: rondas en que,
+     siendo inocente, voto a un impostor), despues menos veces **descubierto** (`caught`: lo
+     acusaron siendo impostor y no adivino). Los dos contadores los lleva el sim en `resolve`
+     y viajan en cada fila del `im:gameover`. Si siguen iguales en las tres cosas **comparten
+     puesto** (1, 1, 3): no hay un criterio justo mas, y sortear le regalaria una victoria del
+     ranking global a uno. (Con el puesto por indice, dos jugadores con el mismo total se
+     llevaban distinto puntaje de sala segun el orden del roster.)
+   - **Veredicto del partido en pantalla** (`Hud.renderFinal`): antes no habia ninguno; el
+     RoomOverlay tapaba todo apenas llegaba el gameover y mostraba el puntaje de sala
+     (`jugadores - puesto`), nunca los puntos de Impostor ni quien los saco. Ahora el juego
+     muestra "Gana X" (o "Empate en el primer puesto") con la ficha del ganador sellada, la
+     tabla con puesto / "lo vio" / "descubierto" / puntos, y, si el primero empato en puntos,
+     una linea que explica con que se desempato. El reporte a la sala espera
+     `FINAL_BOARD_MS` (9 s, `constants.ts`): todos reciben el gameover a la vez, asi que la
+     ronda cierra igual de pareja, solo mas tarde. Un F5 en esa ventana recibe el gameover de
+     nuevo al reconectar y reporta igual (`beginCountdown` no pisa el estado `over`).
 
 ## Puntaje (tuning, `server/src/games/impostor.ts`)
 

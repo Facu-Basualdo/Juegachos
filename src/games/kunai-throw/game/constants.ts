@@ -1,37 +1,50 @@
 export const BEST_KEY = "kunai-throw:best";
 
-// Fixed logical resolution the canvas renders at (scaled to fit the viewport).
+// Campo de juego en unidades del mundo. La pantalla completa se dibuja con la misma
+// escala: lo que sobra a los costados es bosque.
 export const VIEW_WIDTH = 480;
 export const VIEW_HEIGHT = 760;
 
-export const MAX_DT = 0.05; // clamp large frame gaps (tab switches) to avoid tunneling
+export const MAX_DT = 0.05; // tope para huecos largos (cambio de pestana)
 
-// The rotating log (tronco) sits in the upper half of the screen.
+// Tronco.
 export const LOG_CENTER_X = VIEW_WIDTH / 2;
 export const LOG_CENTER_Y = 250;
 export const LOG_RADIUS = 108;
 
-// Kunai geometry (tip at origin, body extends backwards along its pointing axis).
-export const KUNAI_LENGTH = 120; // blade + handle + ring, in pixels
+// Kunai: la punta es el origen y el cuerpo va hacia atras.
+export const KUNAI_LENGTH = 120;
 export const KUNAI_WIDTH = 16;
-export const KUNAI_EMBED = 18; // how deep the tip sinks into the wood when stuck
+export const KUNAI_EMBED = 18; // cuanto se hunde en la madera
 
-// A kunai is launched from the bottom and travels up until its tip reaches the log.
-export const KUNAI_SPEED = 2200; // pixels per second while in flight
-export const KUNAI_READY_TIP_Y = VIEW_HEIGHT - 150; // resting tip position of the ready kunai
+export const KUNAI_SPEED = 2200; // px/s en vuelo
+export const KUNAI_READY_TIP_Y = VIEW_HEIGHT - 150; // punta del kunai listo
 
-// The log's bottom point (where a launched kunai makes contact). In canvas
-// coordinates (y grows downward) straight down is +PI/2.
+// El kunai llega siempre al punto de abajo del tronco (y crece hacia abajo).
 export const IMPACT_ANGLE = Math.PI / 2;
 
-// Minimum angular gap (radians) between two stuck kunais. Landing closer than
-// this to an existing kunai counts as a collision and ends the run.
+// Separacion minima entre dos kunais clavados; mas cerca es choque y termina la partida.
 export const COLLISION_ANGLE = 0.2;
 
-// How many kunais must be stuck to clear a level (grows with the level).
+// Kunais para completar el nivel 1 (uno mas por nivel).
 export const KUNAIS_BASE = 6;
 
 export const COUNTDOWN_LABELS = ["3", "2", "1", "YA"];
-export const COUNTDOWN_STEP = 0.7; // seconds per countdown step
+export const COUNTDOWN_STEP = 0.7;
+
+/** Tras el choque: cuanto se ve la escena antes del cartel, y cuanto se ignora el toque. */
+export const GAME_OVER_DELAY = 0.55;
+export const RESTART_LOCK = 1.0;
+
+/** Transicion del clima y la luz entre niveles (segundos). */
+export const MOOD_FADE = 1.5;
+/** Entrada del tronco nuevo. Solo dibujo: se puede tirar desde el primer instante. */
+export const LOG_ENTER = 0.3;
 
 export const SOUND_VOLUME = 0.18;
+
+export const INK = "#16222c";
+export const PAPER = "#efe6cf";
+export const LACQUER = "#b3262a";
+export const GOLD = "#d9a441";
+export const SERIF = "'Palatino Linotype', Palatino, 'Book Antiqua', 'Noto Serif', Georgia, serif";

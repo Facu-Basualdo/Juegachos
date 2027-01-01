@@ -4,6 +4,7 @@ import { HowToPanel } from "../../../shared/HowToPanel";
 export class Hud {
   private readonly scoreEl: HTMLDivElement;
   private readonly bestEl: HTMLDivElement;
+  private readonly streakEl: HTMLDivElement;
   private readonly overlayEl: HTMLDivElement;
   private readonly titleEl: HTMLDivElement;
   private readonly subtitleEl: HTMLDivElement;
@@ -23,9 +24,11 @@ export class Hud {
 
     this.bestEl = document.createElement("div");
     this.bestEl.className = "hud__best";
-    this.bestEl.textContent = "";
+    
+    this.streakEl = document.createElement("div");
+    this.streakEl.className = "hud__streak";
 
-    hud.append(this.scoreEl, this.bestEl);
+    hud.append(this.scoreEl, this.bestEl, this.streakEl);
 
     this.overlayEl = document.createElement("div");
     this.overlayEl.className = "overlay";
@@ -70,29 +73,34 @@ export class Hud {
     if (this.countdownEl.textContent === text) return;
     this.countdownEl.textContent = text;
     this.countdownEl.classList.remove("is-shown");
-    void this.countdownEl.offsetWidth; // force reflow to restart the animation
+    void this.countdownEl.offsetWidth; // reinicia la animacion
     this.countdownEl.classList.add("is-shown");
   }
 
-  setScore(score: number): void {
+  /** Puntaje y racha de canastas perfectas (0 = sin racha). */
+  setScore(score: number, streak: number): void {
     this.scoreEl.textContent = String(score);
+    this.streakEl.textContent = streak > 0 ? `RACHA x${streak}` : "";
+    this.streakEl.style.setProperty("--heat", String(Math.min(1, streak / 5)));
+    if (score === 0) return;
+    for (const el of [this.scoreEl, this.streakEl]) {
+      el.classList.remove("is-hit");
+      void el.offsetWidth; // reinicia la animacion
+      el.classList.add("is-hit");
+    }
   }
 
   setBest(best: number): void {
-    this.bestEl.textContent = best > 0 ? `RECORD: ${best}` : "";
+    this.bestEl.textContent = best > 0 ? `RÉCORD ${best}` : "";
   }
 
   showStart(): void {
+    this.overlayEl.classList.remove("overlay--over");
     this.titleEl.textContent = "DUNK SHOT";
-    this.subtitleEl.textContent = "LANZA LA PELOTA DE ARO EN ARO";
+    this.subtitleEl.textContent = "De aro en aro hasta que se acabe el barrio";
     this.scoreLineEl.textContent = "";
-    this.btnEl.textContent = "Iniciar Juego";
-    this.hintEl.innerHTML = `
-      Controles:<br>
-      <span class="overlay__hint-keys">Arrastrar</span> y soltar : Apuntar y lanzar<br>
-      Encesta sin tocar el aro para encadenar canastas perfectas.<br>
-      <span class="overlay__hint-keys">Enter</span> : Iniciar / Reintentar
-    `;
+    this.btnEl.textContent = "Jugar";
+    this.hintEl.textContent = "Arrastrá y soltá para tirar. Enter o un toque para empezar.";
     this.leaderboard.clear();
     this.overlayEl.classList.remove("hidden");
   }
@@ -102,18 +110,16 @@ export class Hud {
     void this.leaderboard.render(gameId, { score });
   }
 
-  showGameOver(score: number, best: number): void {
-    this.titleEl.textContent = "FIN DEL JUEGO";
-    this.subtitleEl.textContent = "LA PELOTA SE FUE AL VACIO";
+  showGameOver(score: number, best: number, isBest: boolean): void {
+    this.overlayEl.classList.add("overlay--over");
+    this.titleEl.textContent = "SE FUE LA PELOTA";
+    this.subtitleEl.textContent = "Y nadie la quiere ir a buscar";
 
-    if (score >= best && score > 0) {
-      this.scoreLineEl.innerHTML = `¡NUEVA MARCA PERSONAL!<br><span class="overlay__score-big">${score}</span>`;
-    } else {
-      this.scoreLineEl.innerHTML = `PUNTAJE: ${score} · RECORD: ${best}`;
-    }
+    this.scoreLineEl.innerHTML =
+      `<span class="overlay__score-big">${score}</span>` + (isBest ? "¡Tu mejor marca!" : `Tu récord: ${best}`);
 
-    this.btnEl.textContent = "Reintentar";
-    this.hintEl.innerHTML = "Presiona ENTER o toca el botón para volver a jugar";
+    this.btnEl.textContent = "Otra";
+    this.hintEl.textContent = "Enter o un toque para volver a jugar";
     this.overlayEl.classList.remove("hidden");
   }
 

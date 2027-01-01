@@ -1,8 +1,17 @@
-@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap");
+/* Juguete de Banco: ver DESIGN.md. Papel y madera sobre la escena 3D. */
 
 :root {
-  color-scheme: dark;
-  --accent: #f5a623;
+  color-scheme: light;
+  --ink: #33190a;
+  --paper: #f6ecd6;
+  --rust: #a3341a;
+  --slab: "Rockwell", "Rockwell Nova", "Roboto Slab", "Bookman Old Style", "Noto Serif", Georgia, serif;
+  --wood:
+    repeating-linear-gradient(91.5deg, rgba(92, 50, 16, 0.14) 0 1px, transparent 1px 7px, rgba(92, 50, 16, 0.08) 7px 9px, transparent 9px 17px),
+    linear-gradient(170deg, #eccb96, #d3a566);
+  --bevel:
+    inset 0 1.5px 0 rgba(255, 244, 214, 0.85),
+    inset 0 -2px 1px rgba(80, 40, 10, 0.4);
 }
 
 * {
@@ -16,9 +25,9 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0a0710;
-  font-family: "Outfit", "Consolas", "Courier New", monospace;
-  color: #f3f4f6;
+  background: #2c1a0d;
+  font-family: var(--slab);
+  color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -26,208 +35,103 @@ body {
   position: relative;
   width: 100vw;
   height: 100vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding: 24px;
+  height: 100dvh;
+  overflow: hidden;
 }
 
-/* --- HUD Top Bar --- */
+.stage {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: pointer;
+  /* El arrastre con dedo no debe hacer scroll de la pagina. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* --- Tablitas del HUD --- */
 .hud-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  max-width: 520px;
-  margin-bottom: 22px;
-  padding: 14px 28px;
-  background: rgba(20, 12, 28, 0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  pointer-events: none;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  position: absolute;
+  top: 20px;
+  left: 0;
+  right: 0;
   z-index: 20;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
 }
 
 .hud-bar.hidden {
   display: none;
 }
 
-.hud-bar__moves,
-.hud-bar__discs,
-.hud-bar__time {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  color: rgba(255, 255, 255, 0.6);
-  text-transform: uppercase;
-}
-
-.hud-bar__discs {
-  color: var(--accent);
-  text-shadow: 0 0 8px rgba(245, 166, 35, 0.3);
-}
-
-/* --- Board --- */
-.board-wrapper {
-  position: relative;
-  width: 100%;
-  max-width: 560px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 10;
-}
-
-.hanoi-board {
-  --discs: 3;
-  display: flex;
-  align-items: flex-end;
-  gap: clamp(10px, 3vw, 26px);
-  width: clamp(300px, 92vw, 540px);
-  height: clamp(280px, 52vh, 420px);
-  padding: 18px 14px 0;
-  background: rgba(16, 10, 24, 0.72);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(245, 166, 35, 0.16);
-  box-shadow:
-    0 16px 40px rgba(0, 0, 0, 0.6),
-    0 0 30px rgba(245, 166, 35, 0.05),
-    inset 0 0 20px rgba(245, 166, 35, 0.04);
-  border-radius: 20px;
-}
-
-.hanoi-board.hidden {
-  display: none;
-}
-
-.peg {
-  position: relative;
-  flex: 1;
-  height: 100%;
+.plaque {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   align-items: center;
-  cursor: pointer;
-  border-radius: 12px;
-  transition: background 0.15s ease;
-  /* El arrastre con dedo no debe hacer scroll de la pagina. */
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.peg:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.peg__rod {
-  position: absolute;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 9px;
-  height: calc(100% - 14px);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.08));
-  border-radius: 6px 6px 0 0;
-  z-index: 1;
-  transition: box-shadow 0.15s ease, background 0.15s ease;
-}
-
-/* Varilla objetivo (la ultima): donde hay que armar la torre. Dorada. */
-.peg--target .peg__rod {
-  background: linear-gradient(180deg, #ffd76a, rgba(255, 200, 60, 0.35));
-  box-shadow: 0 0 16px rgba(255, 200, 60, 0.55);
-}
-
-.peg--target .peg__base {
-  background: linear-gradient(180deg, #ffd76a, rgba(255, 200, 60, 0.4));
-  box-shadow: 0 0 14px rgba(255, 200, 60, 0.4);
-}
-
-.peg--selected .peg__rod {
-  background: linear-gradient(180deg, var(--accent), rgba(245, 166, 35, 0.4));
-  box-shadow: 0 0 18px rgba(245, 166, 35, 0.6);
-}
-
-/* Al levantar el disco de la varilla objetivo, gana el resaltado de seleccion. */
-.peg--target.peg--selected .peg__rod {
-  background: linear-gradient(180deg, #ffe08a, rgba(255, 200, 60, 0.5));
-  box-shadow: 0 0 20px rgba(255, 210, 90, 0.75);
-}
-
-.peg__base {
-  position: absolute;
-  bottom: 0;
-  left: 4%;
-  width: 92%;
-  height: 14px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
+  gap: 3px;
+  min-width: 132px;
+  padding: 8px 16px 7px;
   border-radius: 7px;
-  z-index: 1;
+  background: var(--wood);
+  box-shadow: var(--bevel), 0 3px 0 #8d5d2c, 5px 10px 14px rgba(20, 8, 0, 0.5);
 }
 
-.peg__stack {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  width: 100%;
-  padding-bottom: 14px;
-  gap: 4px;
-}
-
-.disc {
-  height: clamp(20px, 4vh, 30px);
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* Grabado a fuego: tinta oscura con el filo de luz abajo. */
+.plaque__label {
   font-size: 12px;
   font-weight: 700;
-  color: rgba(0, 0, 0, 0.65);
-  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.25);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  transition: transform 0.14s cubic-bezier(0.25, 1, 0.5, 1), box-shadow 0.14s ease;
+  line-height: 1;
+  color: #5b3010;
+  text-shadow: 0 1px 0 rgba(255, 240, 205, 0.7);
 }
 
-.disc--lifted {
-  transform: translateY(-12px);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5), 0 0 16px rgba(245, 166, 35, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  cursor: grab;
+.plaque__value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: #2b1306;
+  text-shadow: 0 1px 0 rgba(255, 240, 205, 0.75);
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
-/* Disco siguiendo el puntero mientras se arrastra: sin transicion (sigue en
-   vivo), por encima del resto y sin captar sus propios eventos de puntero. */
-.disc--dragging {
-  transition: none;
-  z-index: 40;
+.notice {
+  position: absolute;
+  top: 104px;
+  left: 50%;
+  z-index: 20;
+  max-width: 92vw;
+  padding: 7px 16px;
+  border-radius: 3px;
+  background: var(--paper);
+  border-left: 6px solid var(--rust);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 4px 7px 12px rgba(20, 8, 0, 0.5);
   pointer-events: none;
-  cursor: grabbing;
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55), 0 0 20px rgba(245, 166, 35, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  transition: opacity 0.15s, transform 0.15s;
 }
 
-/* --- Overlays (Start / Vote / Victory) --- */
+.notice.is-shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* --- Hoja de taller (inicio / votacion / victoria) --- */
 .overlay {
   position: absolute;
   inset: 0;
-  background: rgba(10, 7, 16, 0.86);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
   z-index: 40;
+  overflow: hidden auto;
+  display: flex;
+  padding: 56px clamp(20px, 4.5vw, 72px) 24px;
   text-align: center;
 }
 
@@ -235,200 +139,291 @@ body {
   display: none !important;
 }
 
+.overlay__sheet {
+  position: relative;
+  flex: none;
+  margin: auto 0;
+  width: min(430px, 100%);
+  padding: 30px 26px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 2px;
+  /* Papel cuadriculado de plano, apenas. */
+  background:
+    linear-gradient(rgba(120, 80, 40, 0.07) 1px, transparent 1px) 0 0 / 100% 18px,
+    linear-gradient(90deg, rgba(120, 80, 40, 0.07) 1px, transparent 1px) 0 0 / 18px 100%,
+    linear-gradient(155deg, #fdf6e6, #ecdcbc);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 2px 3px 3px rgba(20, 8, 0, 0.35), 14px 22px 34px rgba(20, 8, 0, 0.5);
+}
+
+/* Chinches de bronce. */
+.overlay__sheet::before,
+.overlay__sheet::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3c9, #d8a441 45%, #70480f);
+  box-shadow: 2px 3px 3px rgba(40, 18, 2, 0.55);
+}
+
+.overlay__sheet::before { left: 12px; }
+.overlay__sheet::after { right: 12px; }
+
 .overlay__title {
-  font-size: clamp(30px, 7.5vw, 50px);
+  font-size: clamp(30px, 8.4vw, 42px);
   font-weight: 700;
-  letter-spacing: 3px;
-  margin-bottom: 8px;
-  background: linear-gradient(135deg, #fff 30%, var(--accent) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-shadow: 0 10px 30px rgba(245, 166, 35, 0.25);
+  line-height: 1.02;
+  letter-spacing: -0.5px;
+  color: var(--ink);
+  margin-bottom: 10px;
+  text-wrap: balance;
 }
 
 .overlay__subtitle {
-  font-size: 15px;
-  font-weight: 300;
-  letter-spacing: 1px;
-  color: rgba(255, 255, 255, 0.6);
-  margin-bottom: 28px;
-  max-width: 440px;
-  line-height: 1.5;
+  font-size: 16.5px;
+  line-height: 1.35;
+  margin-bottom: 16px;
+  text-wrap: balance;
 }
 
 .overlay__score {
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: #fff;
-  margin-bottom: 12px;
-  line-height: 1.6;
-}
-
-.overlay__rating {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  padding: 6px 18px;
-  border-radius: 9999px;
-  margin-bottom: 28px;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
-}
-
-.rating-divine {
-  background: linear-gradient(135deg, var(--accent), #8b5cf6);
-  color: #fff;
-  box-shadow: 0 0 20px rgba(245, 166, 35, 0.4);
-}
-
-.rating-ultra {
-  background: #f5a623;
-  color: #1a1206;
-  box-shadow: 0 0 20px rgba(245, 166, 35, 0.4);
-}
-
-.rating-fast {
-  background: #10b981;
-  color: #fff;
-  box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
-}
-
-.rating-average {
-  background: #64748b;
-  color: #fff;
-  box-shadow: 0 0 20px rgba(100, 116, 139, 0.3);
-}
-
-/* --- Disc selector (solo) --- */
-.overlay__disc-selector {
   display: flex;
   gap: 12px;
-  margin-bottom: 24px;
-  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.overlay__score .plaque {
+  box-shadow: var(--bevel), 0 2px 0 #8d5d2c, 2px 5px 7px rgba(60, 30, 6, 0.35);
+}
+
+/* Sello de goma. */
+.overlay__rating {
+  padding: 4px 14px 5px;
+  margin-bottom: 12px;
+  border: 2.5px solid var(--rust);
+  border-radius: 4px;
+  color: var(--rust);
+  font-size: 18px;
+  font-weight: 700;
+  rotate: -2deg;
+}
+
+/* --- Selector de discos (solo) --- */
+.overlay__disc-selector {
+  display: flex;
   justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
 .disc-btn {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: rgba(255, 255, 255, 0.7);
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  font-size: 18px;
-  font-weight: 700;
+  width: 62px;
+  padding: 6px 5px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: var(--wood);
+  box-shadow: var(--bevel), 0 3px 0 #8d5d2c, 2px 6px 7px rgba(60, 30, 6, 0.35);
+  color: #2b1306;
+  font: 700 19px/1 var(--slab);
+  font-variant-numeric: lining-nums;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: translate 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+
+.disc-btn svg {
+  width: 100%;
+  display: block;
 }
 
 .disc-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #fff;
+  translate: 0 -2px;
 }
 
+/* Elegido: taco hundido, con marco oscuro. */
 .disc-btn.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #1a1206;
-  box-shadow: 0 0 20px rgba(245, 166, 35, 0.4);
+  translate: 0 3px;
+  border-color: var(--ink);
+  background: linear-gradient(170deg, #fff0cf, #f0cf93);
+  box-shadow: inset 0 2px 5px rgba(80, 40, 10, 0.45);
 }
 
-/* --- Disc vote (rooms) --- */
+.disc-btn:focus-visible,
+.vote-btn:focus-visible {
+  outline: 3px solid var(--rust);
+  outline-offset: 3px;
+}
+
+/* --- Votacion de discos (salas) --- */
 .overlay__vote {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  max-width: 320px;
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 
 .vote-btn {
-  display: flex;
+  display: grid;
+  grid-template-columns: 50px 1fr auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 14px 18px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.03);
-  color: #fff;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 600;
+  gap: 12px;
+  padding: 7px 14px 7px 10px;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: var(--wood);
+  box-shadow: var(--bevel), 0 3px 0 #8d5d2c, 3px 7px 8px rgba(60, 30, 6, 0.35);
+  color: #2b1306;
+  font: 700 18px/1.1 var(--slab);
+  text-align: left;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: translate 0.12s ease-out, box-shadow 0.12s ease-out;
 }
 
-.vote-btn:hover {
-  border-color: rgba(245, 166, 35, 0.6);
-  transform: translateY(-2px);
-}
+.vote-btn svg { width: 50px; display: block; }
+.vote-btn:hover { translate: 0 -2px; }
 
 .vote-btn.mine {
-  border-color: var(--accent);
-  background: rgba(245, 166, 35, 0.14);
-  box-shadow: 0 0 0 1px var(--accent);
+  translate: 0 3px;
+  border-color: var(--ink);
+  background: linear-gradient(170deg, #fff0cf, #f0cf93);
+  box-shadow: inset 0 2px 5px rgba(80, 40, 10, 0.45);
 }
 
 .vote-btn__count {
-  font-size: 12px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.55);
+  font-size: 14.5px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .overlay__bests {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 1.5px;
-  color: rgba(255, 255, 255, 0.5);
-  margin-bottom: 32px;
-  line-height: 1.7;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+  margin-bottom: 8px;
 }
 
 .overlay__optimal {
-  color: var(--accent);
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .overlay__hint {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 2px;
-  color: rgba(255, 255, 255, 0.4);
-  text-transform: uppercase;
+  font-size: 14.5px;
+  line-height: 1.3;
+  color: #6a3a14;
+  text-wrap: balance;
 }
 
-/* --- Countdown Overlay --- */
+.overlay .mg-ht { --ht-accent: #d76a22; }
+.overlay .mg-ht .mg-ht__card {
+  background: rgba(255, 250, 236, 0.75);
+  border: 1.5px dashed rgba(90, 48, 16, 0.55);
+  border-radius: 4px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Ranking compartido sobre papel (el modulo nace para fondos oscuros). */
+.overlay .mg-lb { color: var(--ink); margin-top: 14px; }
+.overlay .mg-lb__title { opacity: 1; letter-spacing: 0; text-transform: none; font-weight: 700; font-size: 1.05rem; }
+.overlay .mg-lb__name { text-align: left; }
+.overlay .mg-lb__tab { border-color: var(--ink); border-radius: 4px; opacity: 1; }
+.overlay .mg-lb__tab[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.overlay .mg-lb__status,
+.overlay .mg-lb__hint,
+.overlay .mg-lb__rank { opacity: 0.85; }
+.overlay .mg-lb__row { background: rgba(120, 72, 28, 0.1); border-radius: 3px; }
+.overlay .mg-lb__row--me { background: rgba(224, 162, 30, 0.35); box-shadow: 0 0 0 1.5px var(--ink) inset; }
+.overlay .mg-lb__input { background: #fffaf0; color: var(--ink); border-color: var(--ink); border-radius: 4px; }
+.overlay .mg-lb__input:focus { border-color: var(--rust); box-shadow: 0 0 0 2px rgba(163, 52, 26, 0.3); }
+.overlay .mg-lb__save { background: var(--ink); color: var(--paper); border-radius: 4px; }
+
+.overlay--victory .overlay__sheet {
+  animation: sheet-in 0.42s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes sheet-in {
+  from { opacity: 0; translate: -40px 0; rotate: -1.5deg; }
+}
+
+/* --- Cuenta regresiva: un disco laqueado con el numero --- */
 .countdown {
   position: absolute;
-  inset: 0;
+  left: 50%;
+  top: clamp(190px, 31vh, 300px);
+  z-index: 45;
+  width: 208px;
+  height: 208px;
+  margin: -104px 0 0 -104px;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: 50%;
   pointer-events: none;
-  z-index: 45;
-  font-size: 160px;
+  color: #fff3d6;
+  font-size: 124px;
   font-weight: 700;
-  letter-spacing: 4px;
-  color: #fff;
-  text-shadow: 0 0 40px rgba(245, 166, 35, 0.4), 0 10px 40px rgba(0, 0, 0, 0.6);
+  line-height: 1;
+  text-shadow: 0 4px 0 rgba(70, 14, 4, 0.75);
+  background:
+    radial-gradient(ellipse 46% 26% at 34% 20%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0)),
+    radial-gradient(circle, transparent 60%, rgba(70, 14, 4, 0.5) 60.8%, transparent 63%),
+    linear-gradient(150deg, #dd4a2c, #97200f);
+  box-shadow: inset 0 3px 3px rgba(255, 214, 180, 0.8), inset 0 -6px 9px rgba(60, 8, 0, 0.55), 0 9px 0 #701808, 12px 28px 34px rgba(20, 8, 0, 0.6);
   opacity: 0;
 }
+
+/* "YA!" entra mas chico en el mismo disco. */
+.countdown:not(:empty) { font-variant-numeric: lining-nums; }
+.countdown--word { font-size: 78px; }
 
 .countdown.is-shown {
   animation: countdown-pop 0.75s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 @keyframes countdown-pop {
-  0% { opacity: 0; transform: scale(0.3); }
-  25% { opacity: 1; transform: scale(1.1); }
-  45% { transform: scale(1); }
-  85% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.2); }
+  0% { opacity: 0; transform: translateY(-46px) scale(1.15); }
+  22% { opacity: 1; transform: translateY(5px) scale(0.98); }
+  38% { transform: none; }
+  85% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: scale(0.94); }
+}
+
+/* --- Angosto: la hoja arriba y el juguete abajo --- */
+@media (max-width: 940px) {
+  .hud-bar { top: 52px; gap: 9px; }
+  .plaque { min-width: 106px; padding: 7px 10px 6px; }
+  .plaque__value { font-size: 23px; }
+  .notice { top: 124px; font-size: 15px; }
+
+  .overlay { padding: 50px 12px 14px; }
+  .overlay__sheet { margin: 0 auto; align-self: flex-start; padding: 24px 16px 14px; }
+  .overlay__title { padding: 0 20px; margin-bottom: 8px; }
+  .overlay__subtitle { font-size: 15.5px; margin-bottom: 12px; }
+  .disc-btn { width: 56px; }
+  .overlay__bests { font-size: 15px; margin-bottom: 6px; }
+
+  .overlay--victory { padding-top: calc(50px + 24vh); }
+  .overlay--victory .overlay__subtitle { display: none; }
+  .vote-btn { padding: 4px 12px 4px 8px; }
+}
+
+@media (max-height: 700px) {
+  .overlay { padding-top: 46px; padding-bottom: 10px; }
+  .overlay__sheet { padding-top: 20px; }
+  .overlay__subtitle { font-size: 14.5px; margin-bottom: 9px; }
+  .overlay__disc-selector { margin-bottom: 8px; }
+  .overlay__vote { gap: 7px; }
+  .overlay .mg-ht--compact { margin-top: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay--victory .overlay__sheet { animation: none; }
 }

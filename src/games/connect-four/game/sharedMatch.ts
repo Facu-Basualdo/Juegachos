@@ -5,7 +5,13 @@ import {
   updateMatchState,
 } from "../../../shared/room/matchState";
 import type { RoomMode } from "../../../shared/room/roomMode";
-import { AFK_ABSENT_MOVE_MS, AFK_MOVE_MS, MATCH_POLL_MS } from "./constants";
+import {
+  AFK_ABSENT_MOVE_MS,
+  AFK_MOVE_MS,
+  COLOR_NAMES,
+  MATCH_POLL_MS,
+  RELEASE_ROOM_S,
+} from "./constants";
 import type { Hud } from "./Hud";
 import {
   applyMove,
@@ -41,7 +47,7 @@ function applyRoomMove(state: C4MatchState, col: number): C4MatchState {
 export interface SharedMatchOpts {
   /** Fila de room_match_state de este tablero (una por pareja en la ronda). */
   boardNo: number;
-  /** Los dos asientos [cian, rosa] de esta pareja. */
+  /** Los dos asientos [rojo, amarillo] de esta pareja. */
   seats: [string, string];
   /**
    * Pasivo: el host administra un tablero que no juega (lo crea y destraba AFK)
@@ -289,14 +295,17 @@ export class SharedMatch {
     const iAmPlayer = seat === 0 || seat === 1;
     const over = state.winner !== null || state.draw;
 
-    this.hud.renderBoard(state.cells, { winningLine: state.winningLine });
+    this.hud.renderBoard(state.cells, {
+      winningLine: state.winningLine,
+      releaseAfter: RELEASE_ROOM_S,
+    });
 
     const myTurn = !over && state.players[state.turn] === me;
     this.hud.setInteractive(myTurn);
     this.hud.setPreviewColor(myTurn ? seat : null);
 
     if (iAmPlayer) {
-      this.hud.setScore(`SOS ${seat === 0 ? "CIAN" : "ROSA"}`);
+      this.hud.setScore(`SOS ${COLOR_NAMES[seat]}`);
     } else {
       this.hud.setScore("MIRANDO");
     }
@@ -305,20 +314,20 @@ export class SharedMatch {
     if (state.winner !== null) {
       const winner = state.players[state.winner];
       this.hud.setStatus(
-        winner === me ? "GANASTE" : iAmPlayer ? "PERDISTE" : `GANO ${winner}`,
+        winner === me ? "GANASTE" : iAmPlayer ? "PERDISTE" : `GANÓ ${winner}`,
         winner === me,
+        state.winner,
       );
     } else if (state.draw) {
       this.hud.setStatus("EMPATE");
     } else {
       const turnName = state.players[state.turn];
-      this.hud.setStatus(myTurn ? "TU TURNO" : `TURNO DE ${turnName}`, myTurn);
+      this.hud.setStatus(myTurn ? "TU TURNO" : `TURNO DE ${turnName}`, myTurn, state.turn);
     }
 
     this.hud.showPlayers(
       state.players.map((player, idx) => ({
         player,
-        markLabel: idx === 0 ? "C" : "R",
         colorIdx: idx,
         isTurn: !over && idx === state.turn,
         isMe: player === me,
@@ -342,6 +351,7 @@ export class SharedMatch {
     // otra partida en curso.
     if (this.spectate) {
       this.render();
+      this.hud.holdResult();
       this.onFinished();
       return;
     }
@@ -355,6 +365,7 @@ export class SharedMatch {
     }
 
     this.render();
+    this.hud.holdResult(); // que se vea el final antes de pasar a mirar otra mesa
     this.room.reportScore(this.myScore());
     this.onFinished();
   }

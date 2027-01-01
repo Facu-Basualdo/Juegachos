@@ -1,382 +1,129 @@
-/* General styling for Shell Game (El Trile) */
+/* El Trile: la escena (feria, mesa, vasos) es un canvas; aca solo va lo que es texto. */
 :root {
-  --cup-width: 104px;
-  --cup-height: 130px;
-  --coin-size: 34px;
-  --bg-color: #0b0c10;
-  --neon-cyan: #66fcf1;
-  --neon-blue: #45f3ff;
-  --neon-gold: #ffd700;
-  --glass-bg: rgba(31, 38, 135, 0.15);
-  --glass-border: rgba(255, 255, 255, 0.1);
+  --cream: #f6e7c6;
+  --wine: #5b1420;
+  --gold: #d3a552;
+  --slab: Rockwell, "Rockwell Nova", "Roboto Slab", "Bookman Old Style", "American Typewriter", Georgia, serif;
 }
 
+html,
 body {
   margin: 0;
-  padding: 0;
-  background-color: var(--bg-color);
-  color: #fff;
-  font-family: 'Outfit', 'Inter', sans-serif;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  height: 100vh;
-  width: 100vw;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  background: #140b14;
+  color: var(--cream);
+  font-family: var(--slab);
 }
 
 #app {
-  width: 100%;
-  height: 100%;
-  max-width: 800px;
-  max-height: 600px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
-  box-sizing: border-box;
-  padding: 20px;
-  position: relative;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
 }
 
-/* 1. HUD Bar */
+.scene {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+/* 1. Cartel del nivel */
 .hud-bar {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--glass-border);
-  padding: 12px 24px;
-  border-radius: 16px;
-  box-sizing: border-box;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 1px;
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 40;
+  padding: 8px 20px 9px;
+  background: var(--wine);
+  border: 2px solid var(--gold);
+  box-shadow: inset 0 0 0 3px var(--wine), inset 0 0 0 4px rgba(211, 165, 82, 0.55), 0 6px 14px rgba(6, 2, 10, 0.5);
+  border-radius: 4px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--cream);
+  pointer-events: none;
   transition: opacity 0.3s ease;
 }
 
 .hud-bar.hidden {
   opacity: 0;
-  pointer-events: none;
 }
 
-.hud-bar__score {
-  color: #fff;
-  text-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
+@media (max-width: 600px) {
+  /* Deja libre el borde de arriba para el strip de la sala. */
+  .hud-bar {
+    top: 46px;
+    right: 12px;
+    font-size: 19px;
+  }
 }
 
-.hud-bar__level {
-  color: var(--neon-cyan);
-  text-shadow: 0 0 10px rgba(102, 252, 241, 0.3);
-}
-
-.hud-bar__lives {
-  letter-spacing: 2px;
-}
-
-.hud-bar__best {
-  color: var(--neon-gold);
-  text-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
-}
-
-/* 2. Main Board — third-person scene: red cups on a wooden table */
-.board {
-  flex-grow: 1;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  position: relative;
-  margin: 20px 0;
-  border-radius: 24px;
-  overflow: hidden;
-  background:
-    radial-gradient(ellipse 75% 50% at 50% 118%, rgba(210, 150, 90, 0.22) 0%, transparent 62%),
-    linear-gradient(180deg, #05070b 0%, #0a0d13 55%, #10100e 100%);
-}
-
-/* Receding wooden table plane the cups rest on (gives the 3rd-person depth) */
-.board::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 40px;
-  width: 150%;
-  height: 300px;
-  transform: translateX(-50%) perspective(680px) rotateX(64deg);
-  transform-origin: bottom center;
-  background:
-    radial-gradient(ellipse 55% 62% at 50% 32%, rgba(255, 226, 180, 0.20), transparent 60%),
-    repeating-linear-gradient(0deg, rgba(60, 34, 14, 0.55) 0 2px, transparent 2px 48px),
-    repeating-linear-gradient(90deg, rgba(255, 224, 176, 0.05) 0 3px, transparent 3px 10px, rgba(74, 42, 16, 0.07) 10px 13px, transparent 13px 24px),
-    linear-gradient(0deg, #c48b53 0%, #a9713d 55%, #8a5a2e 100%);
-  border-top: 2px solid rgba(70, 42, 18, 0.85);
-  box-shadow: inset 0 26px 60px rgba(0, 0, 0, 0.32), 0 -10px 30px rgba(0, 0, 0, 0.4);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.cups-container {
-  width: 84%;
-  height: 250px;
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  z-index: 1;
-  transition: opacity 0.35s ease;
-}
-
-/* Faded state used to cross-dissolve the board between rounds instead of
-   snapping the old cups away and popping the new ones in. */
-.cups-container.board-faded,
-.coin.board-faded {
-  opacity: 0;
-}
-
-/* Snapshot of the previous round's cups kept on screen while the new board is
-   rebuilt, so the two crossfade (old fades out as new fades in) with no blank
-   frame in between. Sits above the real cups-container while it fades out. */
-.board-ghost {
-  transition: opacity 0.35s ease;
-  z-index: 4;
-  pointer-events: none;
-}
-
-.board-ghost.board-faded {
-  opacity: 0;
-}
-
-/* Cups Positioning and Styles */
-.cup {
-  --cup-glow: rgba(0, 0, 0, 0); /* colored halo only appears on hover/select/reveal */
-  position: absolute;
-  width: var(--cup-width);
-  height: var(--cup-height);
-  bottom: 30px;
-  cursor: pointer;
-  z-index: 5;
-  transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1),
-              transform 0.4s cubic-bezier(0.4, 0, 0.2, 1),
-              scale 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  transform-origin: bottom center;
-}
-
-/* Elliptical contact shadow cast on the wooden table */
-.cup::after {
-  content: '';
-  position: absolute;
-  bottom: -4px;
-  left: 50%;
-  width: 120%;
-  height: 24px;
-  transform: translateX(-50%);
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.25) 46%, transparent 72%);
-  border-radius: 50%;
-  z-index: -1;
-  transition: opacity 0.4s ease, transform 0.4s ease;
-}
-
-/* Tapered red plastic (Solo) cup: narrow closed base on top, wide mouth on the table */
-.cup-body {
+/* 2. Quien eligio cada vaso (sala) */
+.cup-tags {
   position: absolute;
   inset: 0;
-  bottom: 6px;
-  background:
-    /* cylindrical shading: dark edges, bright vertical highlight band */
-    linear-gradient(90deg,
-      rgba(0, 0, 0, 0.42) 0%,
-      rgba(0, 0, 0, 0.12) 13%,
-      rgba(255, 255, 255, 0.30) 34%,
-      rgba(255, 255, 255, 0.10) 49%,
-      rgba(0, 0, 0, 0.14) 68%,
-      rgba(0, 0, 0, 0.44) 100%),
-    /* base red */
-    linear-gradient(180deg, #e5443a 0%, #d0231d 52%, #a5150f 100%);
-  clip-path: polygon(20% 4%, 80% 4%, 100% 100%, 0% 100%);
-  filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 14px var(--cup-glow));
-  transition: filter 0.3s ease, transform 0.3s ease;
+  z-index: 45;
+  pointer-events: none;
 }
 
-/* Rounded closed base of the (upside-down) cup on top */
-.cup-body::before {
-  content: '';
+.cup-tags__column {
   position: absolute;
-  top: -6%;
-  left: 18%;
-  right: 18%;
-  height: 16%;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #f26a60 0%, #d3271f 100%);
-  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.35), inset 0 -3px 5px rgba(120, 12, 6, 0.5);
-}
-
-/* Vertical gloss highlight for the glossy plastic look */
-.cup-body::after {
-  content: '';
-  position: absolute;
-  top: 12%;
-  bottom: 20%;
-  left: 30%;
-  width: 8%;
-  border-radius: 50%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.05));
-  filter: blur(2px);
-}
-
-/* Mouth of the cup: white plastic lip ellipse resting on the table */
-.cup-rim {
-  position: absolute;
-  bottom: -3px;
-  left: -5%;
-  width: 110%;
-  height: 22px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #f4efe8 46%, #d8cec2 100%);
-  box-shadow: 0 5px 9px rgba(0, 0, 0, 0.45), 0 0 12px var(--cup-glow);
-  z-index: 6;
-  transition: box-shadow 0.3s ease;
-}
-
-/* Cup states */
-.cup.lifted {
-  transform: translateY(-115px);
-}
-
-.cup.lifted::after {
-  opacity: 0.25;
-  transform: translateX(-50%) scale(0.85);
-}
-
-.cup.selectable:hover {
-  --cup-glow: rgba(255, 236, 150, 0.65);
-}
-
-.cup.selectable:hover .cup-body {
-  transform: translateY(-8px);
-}
-
-.cup.selected {
-  --cup-glow: rgba(255, 205, 70, 0.9);
-}
-
-/* 3D curves transitions during swap */
-.cup.swap-front {
-  transform: translateY(40px);
-  scale: 1.22;
-  z-index: 10;
-}
-
-.cup.swap-back {
-  transform: translateY(-40px);
-  scale: 0.82;
-  z-index: 2;
-}
-
-/* White ball */
-.coin {
-  position: absolute;
-  width: var(--coin-size);
-  height: var(--coin-size);
-  bottom: 24px; /* Sits on the table, roughly at cup-mouth level */
-  z-index: 1; /* Sits behind the cups */
-  transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.35s ease;
-  transform: translateX(-50%); /* Centered on slot */
-}
-
-.coin.hidden {
-  display: none;
-}
-
-.coin-inner {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 36% 30%, #ffffff 0%, #f4f4f4 40%, #d2d2d2 74%, #a9a9a9 100%);
-  box-shadow:
-    0 8px 10px rgba(0, 0, 0, 0.5),
-    inset -4px -5px 9px rgba(0, 0, 0, 0.28),
-    inset 3px 4px 8px rgba(255, 255, 255, 0.85);
-  position: relative;
-  animation: ball-bob 1.8s ease-in-out infinite;
-}
-
-.coin-inner::before {
-  content: none;
-}
-
-@keyframes ball-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-
-/* Player indicators (under cups when choice is revealed) */
-.cup-player-tags {
-  position: absolute;
-  bottom: -45px;
-  left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
-  gap: 4px;
   align-items: center;
+  gap: 4px;
   width: 150px;
-  z-index: 15;
 }
 
 .player-tag {
-  font-size: 11px;
-  font-weight: bold;
+  box-sizing: border-box;
+  max-width: 100%;
   padding: 3px 8px;
+  border: 2px solid #111;
   border-radius: 8px;
+  background: #efeee6;
+  color: #111;
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
-  background: rgba(11, 12, 16, 0.85);
-  border: 1px solid var(--neon-cyan);
-  box-shadow: 0 0 10px rgba(102, 252, 241, 0.2);
-  animation: tag-pop 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28) both;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: tag-pop 0.25s ease-out both;
 }
 
 .player-tag.me {
-  border-color: var(--neon-gold);
-  box-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
+  background: #ffd75e;
 }
 
 @keyframes tag-pop {
-  0% { transform: scale(0) translateY(10px); opacity: 0; }
-  100% { transform: scale(1) translateY(0); opacity: 1; }
+  0% { transform: translateY(8px); opacity: 0; }
+  100% { transform: none; opacity: 1; }
 }
 
-/* Correct/Incorrect cup highlights */
-.cup.correct-reveal {
-  --cup-glow: rgba(60, 230, 90, 0.9);
-}
-
-.cup.incorrect-reveal {
-  --cup-glow: rgba(255, 55, 55, 0.95);
-}
-
-/* 3. Screen Overlays */
+/* 3. Inicio y fin */
 .overlay {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(11, 12, 16, 0.9);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
+  inset: 0;
   z-index: 80;
   box-sizing: border-box;
-  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  gap: 10px;
+  padding: 64px 20px 24px;
+  overflow-y: auto;
   text-align: center;
-  border-radius: 24px;
+  background: radial-gradient(ellipse 640px 75% at 50% 50%, rgba(18, 8, 16, 0.88) 0%, rgba(18, 8, 16, 0.76) 55%, rgba(18, 8, 16, 0.3) 100%);
 }
 
 .overlay.hidden {
@@ -384,75 +131,62 @@ body {
 }
 
 .overlay__title {
-  font-size: 42px;
-  font-weight: 900;
-  letter-spacing: 4px;
-  margin-bottom: 16px;
-  background: linear-gradient(45deg, var(--neon-cyan), var(--neon-gold));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-shadow: 0 4px 20px rgba(102, 252, 241, 0.1);
-  animation: title-glow 3s infinite alternate;
-}
-
-@keyframes title-glow {
-  0% { filter: drop-shadow(0 0 2px rgba(102, 252, 241, 0.2)); }
-  100% { filter: drop-shadow(0 0 12px rgba(102, 252, 241, 0.5)); }
+  padding: 12px 30px 14px;
+  background: var(--wine);
+  border: 3px solid var(--gold);
+  box-shadow: inset 0 0 0 4px var(--wine), inset 0 0 0 5px rgba(211, 165, 82, 0.6), 0 10px 26px rgba(6, 2, 10, 0.55);
+  border-radius: 6px;
+  font-size: clamp(36px, 10vw, 60px);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--cream);
 }
 
 .overlay__subtitle {
-  font-size: 16px;
-  line-height: 1.6;
-  max-width: 480px;
-  color: rgba(255, 255, 255, 0.7);
-  margin-bottom: 24px;
+  max-width: 440px;
+  margin-top: 6px;
+  font-size: 17px;
+  line-height: 1.45;
 }
 
 .overlay__score {
-  font-size: 24px;
+  font-size: 25px;
   font-weight: 700;
-  color: var(--neon-cyan);
-  margin-bottom: 20px;
+  color: #ffd27a;
 }
 
 .overlay__hint {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 2px;
-  color: rgba(255, 255, 255, 0.4);
-  animation: pulse 1.5s infinite ease-in-out;
+  max-width: 440px;
+  margin: 2px 0 6px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #ffd27a;
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 0.9; }
-}
-
-/* 4. Countdown */
+/* 4. Cuenta regresiva */
 .countdown {
   position: absolute;
-  top: 50%;
+  top: 31%;
   left: 50%;
-  transform: translate(-50%, -50%) scale(0.5);
-  font-size: 120px;
-  font-weight: 900;
-  color: var(--neon-cyan);
-  text-shadow: 0 0 30px rgba(102, 252, 241, 0.6);
+  transform: translate(-50%, -50%);
+  z-index: 90;
+  font-size: clamp(92px, 24vw, 150px);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--cream);
+  -webkit-text-stroke: 10px #3b0c15;
+  paint-order: stroke fill;
   opacity: 0;
   pointer-events: none;
-  z-index: 90;
-  transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.4s ease;
 }
 
 .countdown.is-shown {
-  transform: translate(-50%, -50%) scale(1);
   opacity: 1;
-  animation: countdown-pop 0.5s forwards;
+  animation: countdown-pop 0.3s ease-out;
 }
 
 @keyframes countdown-pop {
-  0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
-  50% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+  0% { transform: translate(-50%, -50%) scale(1.4); opacity: 0; }
   100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 }
 
@@ -465,17 +199,18 @@ body {
    que combine con el resto de la UI de salas que aparece sobre el mismo tablero. */
 .multiplayer-status {
   position: absolute;
-  top: 74px;
+  top: 92px;
   left: 50%;
   transform: translateX(-50%);
   width: 90%;
-  max-width: 420px;
+  max-width: 460px;
   background: #efeee6;
   border: 2.5px solid #111;
   border-radius: 18px;
   box-sizing: border-box;
-  padding: 16px 16px 18px;
+  padding: 12px 12px 14px;
   z-index: 50;
+  pointer-events: none; /* nunca le roba un toque a los vasos */
   text-align: center;
   color: #111;
   font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
@@ -489,6 +224,7 @@ body {
 
 .select-timer {
   position: absolute;
+  white-space: nowrap;
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
@@ -527,10 +263,11 @@ body {
   text-transform: uppercase;
 }
 
+/* Dos columnas: con ocho jugadores una sola llegaba a tapar los vasos. */
 .multiplayer-status__list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 
 .multiplayer-status__item {
@@ -538,9 +275,10 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  border-radius: 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
   font-size: 13px;
+  min-width: 0;
   color: #111;
   background: #ffffff;
   border: 2px solid rgba(17, 17, 17, 0.14);
@@ -593,4 +331,53 @@ body {
 @keyframes blink-soft {
   0%, 100% { opacity: 0.5; }
   50% { opacity: 1; }
+}
+
+/* Pantallas chicas: el estado va abreviado para que entre el nombre. */
+@media (max-width: 600px), (max-height: 520px) {
+  .multiplayer-status__item .status-indicator {
+    font-size: 0;
+  }
+
+  .multiplayer-status__item .status-indicator::after {
+    content: "...";
+    font-size: 11px;
+  }
+
+  .multiplayer-status__item.ready .status-indicator::after {
+    content: "listo";
+  }
+
+  .multiplayer-status__item.eliminated .status-indicator::after {
+    content: "afuera";
+  }
+}
+
+/* Celu acostado: una tira baja arriba, los vasos ocupan casi todo el alto. */
+@media (max-height: 520px) {
+  .multiplayer-status {
+    top: 48px;
+    max-width: min(560px, calc(100vw - 290px));
+    padding: 6px 8px;
+    border-radius: 12px;
+  }
+
+  .multiplayer-status__title {
+    display: none;
+  }
+
+  .multiplayer-status__list {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+
+  .multiplayer-status__item {
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+
+  .select-timer {
+    bottom: 8px;
+    padding: 5px 14px;
+  }
 }

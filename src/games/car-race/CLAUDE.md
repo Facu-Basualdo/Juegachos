@@ -1,193 +1,175 @@
 # Neon Drift (car-race)
 
-Carrera 2D top-down con estilo neon. Modo solo = contrarreloj (mejorar el mejor
-tiempo local); modo sala = todos corren el mismo circuito con posiciones en vivo.
+Carrera 2D vista desde arriba, de noche y con la calle mojada. Solo = contrarreloj contra
+tu propio fantasma; sala = todos corren el mismo circuito con posiciones en vivo.
+Direccion de arte en [DESIGN.md](DESIGN.md) ("Asfalto Mojado").
 
-## Mecanicas
+## Mapa del codigo
 
-- **Manejo grip realista** ([Car.ts](game/Car.ts)): la velocidad se guarda como
-  vector `(vx, vy)` y cada frame se descompone en avance + lateral. El agarre
-  lateral alto (`GRIP_ON`) amortigua rapido el componente transversal (trazada
-  limpia); a alta velocidad el grip baja (`GRIP_SPEED_FALLOFF`) y aparece un
-  derrape sutil.
-- **Paredes en el borde** ([Game.ts](game/Game.ts) `applyWalls`): el asfalto es
-  cerrado; si el auto se pasa del ancho (`width/2 - WALL_MARGIN`) se lo reubica al
-  borde y se anula la velocidad hacia afuera. No hay pasto: no se puede cortar
-  camino ni meterse en el hueco entre dos tramos. El cordon brillante al filo del
-  asfalto es la lectura visual de la pared.
-  - **Gotcha**: la normal de la pared apunta HACIA AFUERA (del centro al auto),
-    convencion OPUESTA a `Car.bounce` (pensada para obstaculos, normal hacia el
-    auto). Por eso `applyWalls` maneja la velocidad inline: anula el componente
-    solo cuando `vn > 0` (empuja hacia afuera). Usar `Car.bounce` aca pegaba el
-    auto a la pared (no podia despegarse) y era la causa del "no puedo avanzar".
-- **Anchos de pista**: las calles son anchas a pedido (monaco 112, shanghai 152,
-  silverstone 138, red-dune 200, glacier 196, magma 205). El limite real de
-  ensanche no es el radio de curva (el juego tolera medio-ancho > radio porque
-  `applyWalls` reubica al auto), sino el **auto-acercamiento** del trazado (que
-  dos tramos distintos no fusionen su asfalto): el ancho debe quedar bien por
-  debajo de la distancia minima entre tramos no adyacentes. Al cambiar anchos o
-  waypoints, re-verificar con un autopilot que da vueltas (no debe quedar
-  trabado); ver scratchpad, se testeo asi tras ensanchar.
-- **Circuitos por spline** ([tracks.ts](game/tracks.ts)): cada `TrackDef` define
-  los nodos de control de una spline Catmull-Rom cerrada de dos formas posibles:
-  `nodes` polares `[anguloGrados, radio]` con angulos crecientes (no se
-  autointersecta; usado por las 3 pistas proceduraes) o `waypoints` cartesianos
-  libres `[x, y]` (se auto-centran en su centroide) para reproducir trazados
-  reales que se doblan sobre si mismos. 3 circuitos estan **trazados sobre pistas
-  de F1**: `monaco` (callejero angosto trazado sobre Montecarlo, con horquilla
-  lenta), `silverstone` (sweeps + esses tipo Maggotts/Becketts) y `shanghai`
-  (semi-fiel: su recta trasera larga + horquilla; el "snail" de entrada real es
-  imposible como loop cerrado sin autointersecarse, asi que va como curva simple).
-  6 circuitos en total, cada uno con su `themeId`. La `curvature[]` por punto
-  ubica los hazards. Constraint clave: el radio de curva minimo debe superar el
-  medio ancho (si no, el borde interno colapsa y las paredes traban al auto).
-- **`progressAt` con continuidad**: proyectar la posicion sobre la centerline usa
-  un `hint` (el `s` del frame anterior) y busca solo en una ventana alrededor, no
-  el global mas cercano. Sin esto, en tramos donde el circuito pasa cerca de si
-  mismo (espiral de Shanghai) el progreso saltaria al tramo equivocado y romperia
-  la logica de vueltas. Sin hint (largada) hace busqueda global.
-- **`trackPreview(index)`**: genera un path SVG normalizado del trazado para la
-  miniatura de cada chip del selector.
-- **Temas visuales** ([themes.ts](game/themes.ts)): 6 paletas (city, space,
-  desert, ice, jungle, volcano) con gradiente de fondo + backdrop decorativo
-  (grid, estrellas, dunas, hielo, follaje, brasas). Solo cambian colores/adornos,
-  no la geometria.
-- **Obstaculos deterministas** ([obstacles.ts](game/obstacles.ts)):
-  `buildObstacles(track, seed)` recorre el circuito y en las **rectas** coloca
-  **boost pads** y **barreras** parciales a un lado (rebote solido). **Sin conos**
-  (se sacaron a pedido; `cones` se devuelve vacio para no tocar Renderer/Game,
-  que siguen iterando una lista vacia). Todo sale de un PRNG mulberry32 sembrado,
-  asi en sala todos ven el
-  mismo layout. El **boost** no es un salto instantaneo: `Car.applyBoost` solo
-  arranca un timer y `Car.update` aplica `BOOST_ACCEL` sostenido (evita el tiron
-  visual que daba el kick de velocidad).
-- **Selector de circuito** ([Hud.ts](game/Hud.ts) `buildMapSelector`): en modo
-  solo el overlay muestra un chip por circuito con **miniatura SVG del trazado**;
-  `onSelectMap` reconstruye la pista y la previsualiza detras del menu.
-- **Votacion de circuito en sala** ([Game.ts](game/Game.ts) `startMapVote`):
-  antes de largar, todos votan el circuito. Los votos viajan por
-  [RaceChannel](game/RaceChannel.ts) (eventos `vote`/`map`, broadcast efimero, sin
-  DB). El **anfitrion** (por `host` de la sala) cierra cuando votaron todos o al
-  vencer el tope (`MAP_VOTE_MS`), computa el ganador (`tallyWinner`: mas votos,
-  empate/0 votos al azar por `seed`) y lo anuncia con `sendMap`; el resto lo
-  aplica al recibir `map`. Fallback del no-host si no llega el anuncio: recomputa
-  el mismo `tallyWinner()` (determinista, mismos votos + seed), no un mapa
-  arbitrario. El `obstacleSeed` sigue saliendo de `hashStr(code:round)`, asi el
-  layout de hazards es igual para todos sobre el circuito votado. **Con game
-  server el que entra tarde queda cubierto**: el sim recuerda el `cr:map` de la
-  ronda y se lo reenvia al conectar. Sobre el fallback de Supabase sigue el gotcha
-  viejo — el anuncio es efimero, asi que el que entra a mitad de carrera (o
-  espectador) no lo escucho y cae al mapa por defecto por seed, que puede no ser
-  el votado.
-- **Flechas de direccion** ([Renderer.ts](game/Renderer.ts) `drawDirectionArrows`):
-  chevrons sutiles repartidos por distancia sobre la centerline (`track.pointAt`),
-  apuntando en el sentido de avance (tangente de la spline), para que se lea hacia
-  donde correr. Se saltan cerca de la meta para no pisar la grilla de largada.
-- **Ranking por circuito**: cada pista tiene su propia tabla global. `car-race`
-  declara `variants` (los 6 `id` de pista) en [meta.ts](meta.ts);
-  `finishRace` llama `hud.showRanking("car-race", ms, track.def.id)` y la landing
-  ofrece el selector de variante automaticamente. En el overlay, el ranking
-  **sigue al circuito elegido en el selector**: `onSelectMap` re-renderiza el
-  ranking de esa pista (solo lectura, salvo el circuito recien corrido, que
-  muestra el puntaje via `lastResult`). El **mejor tiempo local** tambien es por
-  circuito (`car-race:best:<id>`, ver `bestKey()`).
-- **Colisiones y derrape** ([Game.ts](game/Game.ts)): `handleCollisions` maneja
-  boost (envion en el flanco de entrada) y barreras (capsula: empuje fuera +
-  `Car.bounce`). El manejo de conos (`Car.slowDown`) sigue en el codigo pero
-  quedo inerte (ya no se generan conos). `recordSkids` deja marcas de goma cuando
-  `car.slip` es alto, que se desvanecen.
+| Archivo | Que hace |
+| --- | --- |
+| `game/RaceSim.ts` | La carrera sin pantalla: un paso fijo (`STEP_DT`, 1/120 s), paredes, obras, flechas, sectores y vueltas. Deja lo que paso en `events`. |
+| `game/Car.ts` | Manejo, derrape, carga y turbo del auto. |
+| `game/tracks.ts`, `obstacles.ts` | Circuitos (spline) y obras / flechas por seed. |
+| `game/Remotes.ts`, `Ghost.ts` | Rivales y rebufo / fantasma local. |
+| `game/Game.ts` | Estados, acumulador, sala, red, y pasar `events` a sonido y particulas. |
+| `game/MapVote.ts` | Votacion de circuito de la ronda. |
+| `game/Controls.ts`, `Hud.ts`, `SoundEffects.ts` | Teclado y botones / tablero y menus / audio. |
+| `game/render/` | Todo el dibujo. `Renderer` ordena las capas; nada de ahi toca la simulacion. |
+
+`RaceSim`, `Car`, `tracks` y `obstacles` no usan el DOM: se pueden empaquetar y correr en
+Node. Asi se ajusto el manejo (pilotos automaticos, 6 circuitos). Repetirlo ante
+cualquier cambio de fisica, anchos o trazados.
+
+## Tiempo
+
+Paso fijo con acumulador; el dibujo interpola entre los dos ultimos pasos. Mismo mando =
+mismo resultado a 30, 60, 144 y 165 fps (medido: identico al centesimo de ms).
+
+- **El cronometro es reloj de pared**, no pasos simulados: si la pestania se duerme, el
+  auto avanza como mucho `MAX_CATCH_UP` pero el tiempo se cobra entero.
+- El instante de cada sector sale del cruce exacto dentro del paso (`events.overshoot`).
+
+## Manejo y derrape
+
+- Sin derrape, el agarre come la velocidad de costado (`GRIP_*`).
+- **Derrape** (Espacio / Shift / boton): arranca doblando a mas de `DRIFT_MIN_SPEED`. El
+  volante ya no gira el auto: elige cuanto se cruza (`DRIFT_SLIP_*`), y la trayectoria
+  dobla segun ese angulo (`DRIFT_BITE`). Contravolantear abre, apretar cierra.
+- **La carga se mide en radianes doblados, no en segundos.** Mantener el boton en una
+  recta no carga y ademas frena (`DRIFT_TOP`). Al soltar sale el turbo del nivel.
+- **`DRIFT_TOP` y el turbo de nivel 1 estan atados**: si suben, culebrear en una recta
+  pasa a ser mas rapido que ir derecho (469 px/s derecho; culebreando, 464 como mucho).
+- El motor no empuja por encima del tope: lo que sobra de un turbo solo decae.
+- `breakDrift` (pared u obra) tira la carga sin turbo.
+
+Tiempos de un piloto automatico en los circuitos de solo, cada modo con sus mejores
+parametros: sin derrape -> con derrape, y solo gas y volante contra la pared.
+
+| Circuito | Sin | Con | Contra la pared |
+| --- | --- | --- | --- |
+| monaco (4 vueltas) | 58.5 s | 53.1 s | 88-91 s |
+| shanghai | 30.3 | 30.5 | 50-53 |
+| silverstone | 34.2 | 33.1 | 58-60 |
+| red-dune | 47.7 | 46.1 | 73-79 |
+| glacier-loop | 41.5 | 38.7 | 64-66 |
+| magma-eight | 43.9 | 42.8 | 73-74 |
+
+En Shanghai da lo mismo: es de curvones que casi se hacen a fondo. Derrapar SIEMPRE, sin
+elegir la curva, pierde en los seis.
+
+## Paredes y obras
+
+- Pared al filo del asfalto: el auto se reubica en el borde, pierde por el golpe
+  (`WALL_HIT_LOSS`) y por el roce (`WALL_SCRAPE_DRAG`).
+  - **Gotcha**: la normal de la pared apunta HACIA AFUERA (del centro al auto), al reves
+    que la de `Car.bounce`. Solo se corrige cuando `vn > 0`. Usar `Car.bounce` ahi pegaba
+    el auto a la pared y era la causa del viejo "no puedo avanzar".
+  - `alignNose` acomoda el morro a lo que toco: sin eso el auto quedaba casi parado
+    empujando de punta.
+- **Las obras son trapecios apoyados en la pared, con puntas a 45 grados.** Antes flotaban
+  y el auto se encajaba en el hueco. `freeLane` descarta la que no deja paso y no hay
+  ninguna en los primeros `FIRST_BARRIER` px.
+
+## Circuitos
+
+Cada `TrackDef` es una spline Catmull-Rom cerrada: `nodes` polares (no se cruza nunca) o
+`waypoints` libres (monaco, shanghai y silverstone, sobre pistas de F1).
+
+- **Anchos**: el limite no es el radio de curva sino que dos tramos distintos no se
+  fusionen. Al tocar anchos o waypoints, volver a correr los pilotos.
+- **`project` busca cerca del `s` anterior**, no el punto mas cercano de todo el circuito:
+  donde la pista pasa al lado de si misma el progreso saltaria de tramo.
+- Las vueltas exigen los tres sectores en orden (`SECTORS`): no se puede cortar.
 
 ## Seed
 
-`setupTrack(idx, seed)` recibe el indice de pista y deriva el layout de
-obstaculos (`hashStr("obs:"+seed)`). Solo: idx elegido en el menu, seed aleatorio
-por carrera. Sala: el `seed` es `hashStr(code + ":" + round)` (determinista para
-todos, fija los hazards y el mapa por defecto), pero el **indice de pista sale de
-la votacion**, no del seed.
+- **Solo: fija por circuito** (`solo:<id>`). Si las obras cambiaran en cada carrera, ni el
+  fantasma ni el ranking compararian lo mismo.
+- **Sala**: `obs:<hash(codigo:ronda)>`, igual para todos. El circuito sale de la votacion;
+  la seed solo da el que se usa si nadie vota. Ojo: esas carreras tienen otras obras y
+  entran al mismo ranking que las de solo.
 
-## Camara y render
+## Fantasma
 
-Camara **suavizada** con estado propio en el Renderer (`this.cam`): persigue al
-auto con un ease y un look-ahead minimo (`v * 0.09`), en vez de saltar con la
-velocidad cruda; asi los envones del boost no producen tirones. `snapCamera()`
-reencuadra sin paneo cuando el auto se reposiciona en la grilla. Leve zoom-out a
-alta velocidad, tambien interpolado. Minimapa con la traza, los boosts y todos
-los autos. Autos con brillo neon, faros, aleron y llama de boost.
+Solo en modo solo. Se guarda la carrera entera del record (`ghostKey(id)`, unos 2-3 KB):
+una pose cada `GHOST_EVERY_STEPS` pasos y el parcial de cada sector, contra el que se
+muestra la diferencia. No choca ni da rebufo.
 
-## Tuning (constants.ts)
+## Rebufo
 
-`ENGINE_ACCEL`, `MAX_SPEED`, `GRIP_ON/OFF`, `GRIP_SPEED_FALLOFF`, `TURN_RATE`,
-`BOOST_*`, `CONE_SLOW`, `BARRIER_RESTITUTION`. El umbral de derrape para las
-marcas (`car.slip > 45`) esta en `recordSkids`.
+`Remotes.updateDraft`: pegado detras de un rival que va para el mismo lado, el tope y la
+aceleracion suben de a poco. **No agrega nada al protocolo**: la velocidad, el derrape, el
+humo y el turbo de los rivales se deducen de sus posiciones.
 
-## Countdown
+## Controles
 
-Cumple el patron obligatorio Enter-para-empezar 3/2/1/YA (estado `countdown` +
-`Hud.showCountdown`). En sala arranca solo tras cerrarse la votacion de circuito
-(estado `mapvote` -> `countdown`), sin que cada jugador tenga que tocar Enter.
+- En pantalla tactil **acelera solo**: con dos pulgares, uno dobla y el otro derrapa o
+  frena; un acelerador ocupaba el pulgar del derrape. El freno manda sobre el acelerador.
+  Una tecla de manejo apaga el automatico y tocar un boton lo vuelve a prender.
+- El volante es una sola pieza: el pulgar se desliza de un lado al otro sin levantarse.
+- **Largar**: Enter o un toque. Espacio no, porque es el derrape. El toque cuenta al
+  levantar el dedo y solo si no se movio, porque el menu se desplaza en el celular.
+- El listener de teclas ignora los `input` (el nombre del ranking lleva w, a, s, d) y los
+  botones enfocados del menu.
+- **Camara** (tecla C o el boton del menu, se recuerda): `north` o `chase`. Sin preferencia,
+  `chase` en pantalla parada, para ver venir la curva, y `north` en apaisada.
+
+## Render
+
+- El piso se cocina en baldosas (`Ground`, 512 px de mundo, cantidad acotada) y se adelanta
+  una por cuadro. Props, autos y carteles son sprites. Particulas en arreglos fijos.
+- Los edificios se extruyen con perspectiva de un punto. `tallFor` los hace mas bajos cuanto
+  mas cerca de la calle: ninguno puede taparla.
+- En sala, la cinta del `RoomOverlay` ocupa arriba: `.in-room` y `renderer.topInset` bajan
+  el reloj y el minimapa.
+
+## Ranking
+
+Una tabla por circuito (`variants` en [meta.ts](meta.ts)) y **temporada 2**: con el derrape
+los tiempos de antes no se comparan. Las claves locales llevan `:2` por lo mismo (`bestKey`,
+`ghostKey`). En el menu el ranking sigue al circuito elegido; si es el recien corrido se
+muestra con el puntaje (`lastResult`).
+
+## Modo sala: votacion
+
+`MapVote`: el anfitrion cierra cuando votaron todos o a los 12 s y anuncia con `sendMap`.
+Si el anuncio no llega, cada uno calcula el mismo ganador (mismos votos, desempate por
+seed). Con game server, el que entra tarde recibe el circuito ya anunciado; sobre Supabase
+el anuncio es efimero y puede caer al de la seed.
 
 ## Modo sala: el enlace de posiciones
 
-Cada cliente corre su propia carrera (misma pista y mismos obstaculos por seed) y
-solo difunde su posicion para que los demas lo vean. Hay **dos transportes
-intercambiables** detras de la interfaz `RaceLink`
-([RaceTransport.ts](game/RaceTransport.ts)), y `openLink()` en `Game.ts` elige:
+Cada cliente corre su carrera y difunde su posicion. Dos transportes detras de `RaceLink`
+([RaceTransport.ts](game/RaceTransport.ts)), elegidos en `openLink()`:
 
 | | Cuando | Cadencia |
 | --- | --- | --- |
-| [RaceSocket](game/RaceSocket.ts) — game server, namespace `/carrace` | hay `VITE_GAME_SERVER_URL` | `NET_SEND_SERVER_MS` (60 ms) |
-| [RaceChannel](game/RaceChannel.ts) — broadcast de Supabase | fallback sin game server | `NET_SEND_MS` (100 ms) |
+| [RaceSocket](game/RaceSocket.ts): game server, `/carrace` | hay `VITE_GAME_SERVER_URL` | `NET_SEND_SERVER_MS` (60 ms) |
+| [RaceChannel](game/RaceChannel.ts): broadcast de Supabase | sin game server | `NET_SEND_MS` (100 ms) |
 
-**La eleccion es por configuracion, nunca en runtime.** La env es la misma para
-todos los clientes del deploy, asi que todos coinciden. Caer al otro transporte
-porque a este cliente le fallo la conexion partiria la sala en dos grupos que
-corren la misma carrera **sin verse** — un bug mudo, peor que quedarse sin
-rivales en pantalla. Con el server configurado pero caido no se ven los rivales y
-la carrera sigue: la votacion cae al `tallyWinner()` determinista, que da el mismo
-circuito en todos lados.
-
-**Por que existe el server aca** (es un relay, no arbitra nada): Supabase topea
-~100 mensajes/s por canal y la sala llena rozaba el tope (`8 x 10/s` = 80/s). Al
-pasarse, Realtime cerraba el socket, el cliente no se enteraba y **todos los
-rivales desaparecian de la pantalla**. El server saca ese techo (de ahi los 60 ms),
-trae la reconexion de socket.io de fabrica, estampa el nickname del emisor (nadie
-mueve el auto ajeno) y le reenvia el circuito ya votado al que se conecta tarde
-—lo que arregla el gotcha viejo de la votacion, ver arriba.
-
-Reglas que sobreviven en el camino Supabase (ver "Canales efimeros de alta
-frecuencia" en el CLAUDE.md raiz):
-
-- **El canal se cae y hay que enterarse.** `subscribe()` se llama **con callback
-  de estado**: un `CHANNEL_ERROR` / `TIMED_OUT` / `CLOSED` baja el flag `ready`
-  (que gatea `send()`) y reconstruye el canal con backoff. Sin eso la caida era
-  silenciosa y total. **No bajar `NET_SEND_MS` de 100** sin hacer la
-  multiplicacion por 8 jugadores. Los eventos de la votacion (`vote` / `map`)
-  **no** se gatean con `ready` a proposito: son uno por jugador y por carrera, y
-  ahi el fallback REST de realtime-js entrega el voto igual si el canal todavia no
-  se unio.
-- **El heartbeat corre sobre `setInterval`, no sobre el rAF** (en los dos
-  transportes). El navegador frena `requestAnimationFrame` en pestañas de fondo,
-  asi que emitir desde el loop hacia desaparecer a cualquiera que mirara otra
-  pestaña. `emitPos` ademas saltea el snapshot repetido (auto quieto en el
-  countdown, o ya terminado) y baja a un keepalive de `NET_IDLE_MS`.
-- `dispose()` (en `pagehide` no-`persisted`) frena el timer y suelta el enlace al
-  navegar a la ronda siguiente.
+- **Se elige por configuracion, nunca en runtime.** Caer al otro porque a este cliente le
+  fallo la conexion partiria la sala en dos grupos que no se ven. Con el server caido no se
+  ven los rivales y la carrera sigue.
+- El server es un relay: esta porque 8 jugadores x 10/s rozaba el tope de Supabase (~100
+  mensajes/s por canal) y al pasarse desaparecian todos. **No bajar `NET_SEND_MS` de 100.**
+- `RaceChannel` se suscribe con callback de estado: una caida baja `ready`, que frena
+  `send()`, y rearma con espera. Los votos no se frenan: son uno por jugador.
+- **El heartbeat va sobre `setInterval`, no sobre el rAF**, que se frena en segundo plano.
+  `emitPos` saltea el snapshot repetido y baja a un keepalive (`NET_IDLE_MS`).
+- El progreso propio se compara redondeado igual que el que viaja: si no, un empate en la
+  grilla se rompia al reves en cada pantalla.
 
 ## Modo sala: F5 no reinicia la carrera
 
-La carrera (circuito votado, vuelta, instante de largada) se persiste en
-`sessionStorage` via `src/shared/room/roomRun.ts`, al largar (`go`) y en cada
-vuelta. El resume se engancha donde el loop larga la votacion (estado `loading` +
-sala en `playing`): si hay snapshot, se saltea la votacion (ya paso) y se retoma.
+Circuito, vuelta e instante de largada van a `sessionStorage` (`roomRun.ts`) al largar y en
+cada vuelta. Al recargar se saltea la votacion y se retoma.
 
-- **El reloj no se reinicia**: `startEpoch` es reloj de pared, y al retomar
-  `startTime = performance.now() - (Date.now() - startEpoch)`. Sin esto, recargar
-  medía el tiempo desde la recarga y **mejoraba** el resultado, porque el ranking
-  es `direction: "lower"`. Recargar ahora cuesta el tiempo real que tardo.
-- **El auto vuelve a la grilla** y hay que rehacer los sectores de la vuelta en
-  curso: recargar es castigo, no atajo. No se serializa posicion ni velocidad.
-- **Gotcha:** `setupTrack` -> `placeAtGrid` ya deja `lap` en 0, `sectors` limpios y
-  `prevS` **justo antes de la meta** (~0.98). `resumeSavedRun` solo pisa `lap`: si
-  ademas pusiera `prevS = 0`, la deteccion de cruce de meta
-  (`prevS > 0.9 && s < 0.1`) no dispararia y la vuelta no cerraria nunca.
-- `finishRace` limpia el snapshot.
+- **El reloj no se reinicia**: `startEpoch` es hora de pared. Sin eso, recargar mejoraba el
+  tiempo.
+- El auto vuelve a la grilla y rehace los sectores de la vuelta en curso.
+- **Gotcha:** `placeAtGrid` deja `s` justo antes de la meta. El resume solo pisa `lap`: con
+  `s` en 0 no se detectaria el cruce.
+
+`roomTimeLimitSec: 240`: la peor carrera de piloto en 20 seeds de sala por circuito fue de
+70 s, y solo apretando gas sin doblar nunca se llega en 115 s.

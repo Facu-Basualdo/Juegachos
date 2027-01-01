@@ -1,8 +1,21 @@
+import { wrapAngle } from "./constants";
 import { themeFor, type Theme } from "./themes";
 
 export interface Pt {
   x: number;
   y: number;
+}
+
+/** Punto de la centerline con su tangente (sentido de marcha). */
+export interface TrackPoint extends Pt {
+  angle: number;
+}
+
+/** Proyeccion de un punto cualquiera sobre la centerline. */
+export interface Projection extends TrackPoint {
+  /** Progreso en [0,1). */
+  s: number;
+  dist: number;
 }
 
 /**
@@ -294,27 +307,42 @@ export class Track {
   }
 
   /** Punto y tangente (angulo) sobre la centerline en s en [0,1). */
-  pointAt(s: number): { x: number; y: number; angle: number } {
+  pointAt(s: number, out: TrackPoint = { x: 0, y: 0, angle: 0 }): TrackPoint {
     const m = this.pts.length;
     const target = (((s % 1) + 1) % 1) * this.total;
-    let i = 0;
-    while (i < m - 1 && this.cum[i + 1] < target) i++;
-    const a = this.pts[i];
-    const b = this.pts[(i + 1) % m];
+    let lo = 0;
+    let hi = m - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (this.cum[mid] <= target) lo = mid;
+      else hi = mid - 1;
+    }
+    const a = this.pts[lo];
+    const b = this.pts[(lo + 1) % m];
     const segLen = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const t = (target - this.cum[i]) / segLen;
-    return {
-      x: a.x + (b.x - a.x) * t,
-      y: a.y + (b.y - a.y) * t,
-      angle: Math.atan2(b.y - a.y, b.x - a.x),
-    };
+    const t = (target - this.cum[lo]) / segLen;
+    out.x = a.x + (b.x - a.x) * t;
+    out.y = a.y + (b.y - a.y) * t;
+    out.angle = Math.atan2(b.y - a.y, b.x - a.x);
+    return out;
   }
 
-  /** Proyecta un segmento [from,to) de la centerline y devuelve el mas cercano. */
-  private scan(x: number, y: number, from: number, to: number): { s: number; dist: number } {
+  /** Progreso s de un punto de la centerline por su indice. */
+  sAt(i: number): number {
+    return this.cum[i] / this.total;
+  }
+
+  /** Cuanto dobla la pista (rad con signo, + a la derecha) entre s y s + px. */
+  turnBetween(s: number, px: number): number {
+    const a = this.pointAt(s, TMP_A).angle;
+    const b = this.pointAt(s + px / this.total, TMP_B).angle;
+    return wrapAngle(b - a);
+  }
+
+  /** Busca en el tramo [from, to] de la centerline el punto mas cercano. */
+  private scan(x: number, y: number, from: number, to: number, out: Projection): void {
     const m = this.pts.length;
     let bestD2 = Infinity;
-    let bestS = 0;
     for (let k = from; k <= to; k++) {
       const i = ((k % m) + m) % m;
       const a = this.pts[i];
@@ -323,42 +351,53 @@ export class Track {
       const dy = b.y - a.y;
       const len2 = dx * dx + dy * dy || 1;
       let t = ((x - a.x) * dx + (y - a.y) * dy) / len2;
-      t = Math.max(0, Math.min(1, t));
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
       const px = a.x + dx * t;
       const py = a.y + dy * t;
       const d2 = (x - px) * (x - px) + (y - py) * (y - py);
       if (d2 < bestD2) {
         bestD2 = d2;
-        bestS = (this.cum[i] + Math.sqrt(len2) * t) / this.total;
+        out.s = ((this.cum[i] + Math.sqrt(len2) * t) / this.total) % 1;
+        out.x = px;
+        out.y = py;
+        out.angle = Math.atan2(dy, dx);
       }
     }
-    return { s: bestS % 1, dist: Math.sqrt(bestD2) };
+    out.dist = Math.sqrt(bestD2);
   }
 
   /**
-   * Proyecta un punto sobre la centerline: progreso s en [0,1) y distancia.
-   * Con `hint` (el s del frame anterior) busca solo en una ventana alrededor,
-   * lo que evita saltos cuando dos tramos del circuito pasan cerca (espirales).
-   * Si en la ventana el punto queda lejos del asfalto, reintenta global.
+   * Proyecta un punto sobre la centerline. Con `hint` (el s del paso anterior)
+   * busca solo en una ventana alrededor, lo que evita saltos cuando dos tramos del
+   * circuito pasan cerca (horquillas). Si en la ventana el punto queda lejos del
+   * asfalto, reintenta global. Escribe sobre `out` para no asignar memoria.
    */
-  progressAt(x: number, y: number, hint?: number): { s: number; dist: number } {
+  project(x: number, y: number, hint: number | null, out: Projection): Projection {
     const m = this.pts.length;
-    if (hint == null) return this.scan(x, y, 0, m - 1);
+    if (hint === null) {
+      this.scan(x, y, 0, m - 1, out);
+      return out;
+    }
     const c = Math.floor((((hint % 1) + 1) % 1) * m);
     const w = Math.max(12, Math.round(m * 0.14));
-    const local = this.scan(x, y, c - w, c + w);
-    if (local.dist > this.def.width) {
-      const global = this.scan(x, y, 0, m - 1);
-      if (global.dist < local.dist) return global;
+    this.scan(x, y, c - w, c + w, out);
+    if (out.dist > this.def.width) {
+      this.scan(x, y, 0, m - 1, TMP_P);
+      if (TMP_P.dist < out.dist) Object.assign(out, TMP_P);
     }
-    return local;
+    return out;
   }
 
-  /** True si el punto esta sobre el asfalto. */
-  onTrack(x: number, y: number, hint?: number): boolean {
-    return this.progressAt(x, y, hint).dist <= this.def.width / 2;
+  /** Distancia de un punto cualquiera a la centerline (busqueda global). */
+  distanceTo(x: number, y: number): number {
+    this.scan(x, y, 0, this.pts.length - 1, TMP_P);
+    return TMP_P.dist;
   }
 }
+
+const TMP_A: TrackPoint = { x: 0, y: 0, angle: 0 };
+const TMP_B: TrackPoint = { x: 0, y: 0, angle: 0 };
+const TMP_P: Projection = { s: 0, dist: 0, x: 0, y: 0, angle: 0 };
 
 export function buildTrack(index: number): Track {
   const def = TRACK_DEFS[((index % TRACK_DEFS.length) + TRACK_DEFS.length) % TRACK_DEFS.length];
@@ -366,7 +405,7 @@ export function buildTrack(index: number): Track {
 }
 
 /** Datos para el chip del selector: nombre, color y trazo SVG normalizado. */
-export function trackPreview(index: number): { id: string; name: string; accent: string; d: string } {
+export function trackPreview(index: number): { id: string; name: string; place: string; accent: string; d: string } {
   const t = buildTrack(index);
   const b = t.bounds;
   const W = 100;
@@ -382,5 +421,5 @@ export function trackPreview(index: number): { id: string; name: string; accent:
     d += (i === 0 ? "M" : "L") + px + " " + py;
   }
   d += "Z";
-  return { id: t.def.id, name: t.def.name, accent: t.theme.accent, d };
+  return { id: t.def.id, name: t.def.name, place: t.theme.name, accent: t.theme.accent, d };
 }

@@ -11,6 +11,7 @@ import {
 import { Hud } from "./Hud";
 import { initRoomMode, type RoomMode } from "../../../shared/room/roomMode";
 import { SoundEffects } from "./SoundEffects";
+import { TableScene, type Cup } from "./TableScene";
 import {
   fetchMatchState,
   createMatchState,
@@ -19,12 +20,6 @@ import {
 } from "../../../shared/room/matchState";
 
 type State = "ready" | "countdown" | "showingCoin" | "shuffling" | "waitingChoice" | "revealing" | "roundEnd" | "gameOver";
-
-interface Cup {
-  id: number;
-  el: HTMLDivElement;
-  currentSlot: number;
-}
 
 interface SharedGameState {
   level: number;
@@ -41,6 +36,7 @@ interface SharedGameState {
 
 export class Game {
   private readonly hud: Hud;
+  private readonly scene: TableScene;
   private readonly room: RoomMode | null;
   /** Se guarda solo para poder desenganchar el pointerdown en `dispose`. */
   private container: HTMLElement | null = null;
@@ -61,6 +57,7 @@ export class Game {
   private initialCoinSlot = 1;
   private currentCoinSlot = 1;
   private selectedCupIndex: number | null = null;
+  private choosing = false;
 
   // Multiplayer variables
   private localChoiceSubmitted = false;
@@ -75,7 +72,10 @@ export class Game {
       this.bestLevel = parseInt(savedBest, 10);
     }
 
+    this.scene = new TableScene(container);
+    this.cups = this.scene.setBoard(getLevelConfig(1).cups);
     this.hud = new Hud(container);
+    this.scene.onLayout = () => this.hud.placeCupTags(this.scene.anchors());
     this.hud.showStart(this.bestLevel);
 
     // Init room mode
@@ -102,11 +102,26 @@ export class Game {
     // (y el panel de ranking corta la propagacion de los suyos).
     this.container = container;
     container.addEventListener("pointerdown", this.handlePointerDown);
+    // La eleccion se resuelve con la misma proyeccion con la que se dibuja el vaso.
+    this.scene.canvas.addEventListener("pointerdown", this.handleCupPress);
   }
 
   private handlePointerDown = (): void => {
     this.onAction();
   };
+
+  private handleCupPress = (e: PointerEvent): void => {
+    if (this.state !== "waitingChoice" || !this.choosing) return;
+    e.preventDefault();
+    const cup = this.scene.cupAt(e.clientX, e.clientY);
+    if (cup) this.selectCup(cup);
+  };
+
+  /** Habilita o corta la eleccion: el vaso elegido no se puede cambiar. */
+  private setChoosing(on: boolean): void {
+    this.choosing = on;
+    this.scene.setSelectable(on);
+  }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (e.key === "Enter" || e.key === " ") {
@@ -145,7 +160,9 @@ export class Game {
   }
 
   private startRound(): void {
-    this.hud.clearBoard();
+    this.scene.hideCoin();
+    this.setChoosing(false);
+    this.hud.clearCupTags();
     this.hud.hideMultiplayerStatus();
     this.clearSelectionTimer();
     this.selectedCupIndex = null;
@@ -170,52 +187,11 @@ export class Game {
   }
 
   private initBoard(cupsCount: number, coinSlot: number): void {
-    this.cups = [];
-    const container = this.hud.cupsContainer;
-    container.innerHTML = "";
-
-    // Build the new board invisible so playShufflingSequence can fade it in,
-    // giving a smooth cross-dissolve instead of the cups popping into place.
-    this.hud.hideBoardForFade();
-
-    for (let i = 0; i < cupsCount; i++) {
-      const cupEl = document.createElement("div");
-      cupEl.className = "cup";
-
-      const body = document.createElement("div");
-      body.className = "cup-body";
-
-      const rim = document.createElement("div");
-      rim.className = "cup-rim";
-
-      cupEl.append(body, rim);
-
-      // Unique absolute layout positioning formula
-      cupEl.style.left = `calc(${i} * (100% - var(--cup-width)) / ${cupsCount - 1})`;
-
-      container.append(cupEl);
-
-      this.cups.push({
-        id: i,
-        el: cupEl,
-        currentSlot: i,
-      });
-    }
-
+    this.cups = this.scene.setBoard(cupsCount);
     this.initialCoinSlot = coinSlot;
     this.currentCoinSlot = coinSlot;
 
-    this.positionCoin(this.initialCoinSlot);
-  }
-
-  private positionCoin(slot: number): void {
-    const cupsCount = this.cups.length;
-    const coin = this.hud.coin;
-    coin.classList.remove("hidden");
-    // Align the coin center with the cup center: point `left` at the cup center
-    // and let the `.coin` rule's translateX(-50%) do the centering. (Subtracting
-    // half the coin width here as well would double-center and shift it sideways.)
-    coin.style.left = `calc(${slot} * (100% - var(--cup-width)) / ${cupsCount - 1} + var(--cup-width) / 2)`;
+    this.scene.placeCoin(this.initialCoinSlot);
   }
 
   private async animateRevealCoin(): Promise<void> {
@@ -224,20 +200,20 @@ export class Game {
     // Lift the cup containing the coin
     const cup = this.cups.find((c) => c.currentSlot === this.initialCoinSlot);
     if (cup) {
-      cup.el.classList.add("lifted");
+      cup.lifted = true;
     }
 
     await new Promise((resolve) => setTimeout(resolve, 1500));
 
     if (cup) {
-      cup.el.classList.remove("lifted");
+      cup.lifted = false;
     }
 
     // Wait for the cup to lower
     await new Promise((resolve) => setTimeout(resolve, 500));
     
     // Hide coin during shuffle
-    this.hud.coin.classList.add("hidden");
+    this.scene.hideCoin();
   }
 
   private generateSwapsList(cupsCount: number, swapsCount: number): [number, number][] {
@@ -278,28 +254,11 @@ export class Game {
         return;
       }
 
-      // Front arc moves left to right, back arc moves right to left
-      const isAMovingRight = slotA < slotB;
-
-      cupA.el.style.transition = `left ${speed}ms cubic-bezier(0.4, 0, 0.2, 1)`;
-      cupB.el.style.transition = `left ${speed}ms cubic-bezier(0.4, 0, 0.2, 1)`;
-
-      if (isAMovingRight) {
-        cupA.el.classList.add("swap-front");
-        cupB.el.classList.add("swap-back");
-      } else {
-        cupA.el.classList.add("swap-back");
-        cupB.el.classList.add("swap-front");
-      }
+      this.scene.swap(cupA, cupB, slotA, slotB, speed);
 
       // Update slots
       cupA.currentSlot = slotB;
       cupB.currentSlot = slotA;
-
-      // Swap coordinates in DOM
-      const cupsCount = this.cups.length;
-      cupA.el.style.left = `calc(${cupA.currentSlot} * (100% - var(--cup-width)) / ${cupsCount - 1})`;
-      cupB.el.style.left = `calc(${cupB.currentSlot} * (100% - var(--cup-width)) / ${cupsCount - 1})`;
 
       // Track coin index
       if (this.currentCoinSlot === slotA) {
@@ -310,11 +269,7 @@ export class Game {
 
       SoundEffects.playSwap();
 
-      setTimeout(() => {
-        cupA.el.classList.remove("swap-front", "swap-back");
-        cupB.el.classList.remove("swap-front", "swap-back");
-        resolve();
-      }, speed + 30);
+      setTimeout(resolve, speed + 30);
     });
   }
 
@@ -328,13 +283,7 @@ export class Game {
     }
 
     if (isMeSurviving) {
-      this.cups.forEach((cup) => {
-        cup.el.classList.add("selectable");
-        cup.el.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          this.selectCup(cup);
-        });
-      });
+      this.setChoosing(true);
     } else if (this.room && this.roomState) {
       this.hud.updateMultiplayerStatus(
         this.room.players(),
@@ -382,7 +331,7 @@ export class Game {
     // Still a live player who never picked: auto-choose an invalid slot so I get
     // eliminated instead of holding everyone up.
     if (isMeSurviving && !this.localChoiceSubmitted) {
-      this.cups.forEach((c) => c.el.classList.remove("selectable"));
+      this.setChoosing(false);
       void this.submitRoomChoice(-1);
     }
 
@@ -431,8 +380,8 @@ export class Game {
     this.selectedCupIndex = cup.currentSlot;
 
     // Highlight selected
-    this.cups.forEach((c) => c.el.classList.remove("selected", "selectable"));
-    cup.el.classList.add("selected");
+    this.setChoosing(false);
+    cup.mark = "selected";
 
     if (this.room) {
       this.submitRoomChoice(cup.currentSlot);
@@ -445,35 +394,37 @@ export class Game {
     this.state = "revealing";
 
     // Show correct coin location
-    this.positionCoin(this.currentCoinSlot);
-    this.hud.coin.classList.remove("hidden");
+    this.scene.placeCoin(this.currentCoinSlot);
 
     // Lift chosen cup and correct cup
     const chosenCup = this.cups.find((c) => c.currentSlot === this.selectedCupIndex);
     const correctCup = this.cups.find((c) => c.currentSlot === this.currentCoinSlot);
 
     if (chosenCup) {
-      chosenCup.el.classList.add("lifted");
+      chosenCup.lifted = true;
     }
 
     if (correctCup && correctCup !== chosenCup) {
-      correctCup.el.classList.add("lifted");
+      correctCup.lifted = true;
     }
 
     const isCorrect = this.selectedCupIndex === this.currentCoinSlot;
 
     if (isCorrect) {
       SoundEffects.playSuccess();
-      if (chosenCup) chosenCup.el.classList.add("correct-reveal");
+      if (chosenCup) chosenCup.mark = "correct";
     } else {
       SoundEffects.playFail();
-      if (chosenCup) chosenCup.el.classList.add("incorrect-reveal");
+      if (chosenCup) chosenCup.mark = "wrong";
     }
 
     await new Promise((resolve) => setTimeout(resolve, 2500));
 
-    if (chosenCup) chosenCup.el.classList.remove("lifted", "correct-reveal", "incorrect-reveal", "selected");
-    if (correctCup) correctCup.el.classList.remove("lifted");
+    if (chosenCup) {
+      chosenCup.lifted = false;
+      chosenCup.mark = "none";
+    }
+    if (correctCup) correctCup.lifted = false;
 
     if (this.room) {
       this.hud.hideMultiplayerStatus();
@@ -494,10 +445,6 @@ export class Game {
 
   private startNextLevel(): void {
     this.hud.showCountdown(null);
-    // Keep a ghost of the finished board on screen while the next one is rebuilt,
-    // so they crossfade (the new board is faded in and the ghost faded out by
-    // playShufflingSequence -> revealBoard) instead of blanking out for a frame.
-    this.hud.beginCrossfade();
     this.startRound();
   }
 
@@ -671,32 +618,22 @@ export class Game {
     this.state = "revealing";
     this.clearSelectionTimer();
 
-    this.positionCoin(this.currentCoinSlot);
-    this.hud.coin.classList.remove("hidden");
+    this.scene.placeCoin(this.currentCoinSlot);
 
+    const tags = new Map<number, string[]>();
     this.cups.forEach((cup) => {
-      const tagsContainer = document.createElement("div");
-      tagsContainer.className = "cup-player-tags";
-
       const choosingPlayers = Object.keys(choices).filter((p) => choices[p] === cup.currentSlot);
-      choosingPlayers.forEach((player) => {
-        const tag = document.createElement("div");
-        tag.className = `player-tag ${player === this.room!.me ? "me" : ""}`;
-        tag.textContent = player;
-        tagsContainer.append(tag);
-      });
-
-      cup.el.append(tagsContainer);
-
-      cup.el.classList.add("lifted");
+      tags.set(cup.currentSlot, choosingPlayers);
+      cup.lifted = true;
 
       const isCorrect = cup.currentSlot === this.currentCoinSlot;
       if (isCorrect) {
-        cup.el.classList.add("correct-reveal");
-      } else if (choosingPlayers.length > 0) {
-        cup.el.classList.add("incorrect-reveal");
+        cup.mark = "correct";
+      } else {
+        cup.mark = choosingPlayers.length > 0 ? "wrong" : "none";
       }
     });
+    this.hud.showCupTags(tags, this.room!.me, this.scene.anchors());
 
     const isSurviving = data.surviving.includes(this.room!.me);
     const myChoice = choices[this.room!.me];
@@ -713,10 +650,10 @@ export class Game {
     await new Promise((resolve) => setTimeout(resolve, 4000));
 
     this.cups.forEach((cup) => {
-      cup.el.classList.remove("lifted", "correct-reveal", "incorrect-reveal", "selected");
-      const tags = cup.el.querySelector(".cup-player-tags");
-      if (tags) tags.remove();
+      cup.lifted = false;
+      cup.mark = "none";
     });
+    this.hud.clearCupTags();
 
     if (this.room!.isHost()) {
       await this.advanceMultiplayerState();
@@ -818,7 +755,7 @@ export class Game {
     const scoreEl = this.hud.overlay.querySelector(".overlay__score") as HTMLDivElement;
     const hintEl = this.hud.overlay.querySelector(".overlay__hint") as HTMLDivElement;
 
-    titleEl.textContent = isWinner ? "¡HAS GANADO!" : "ELIMINADO";
+    titleEl.textContent = isWinner ? "¡GANASTE!" : "ELIMINADO";
 
     if (data.winners.length === 1) {
       subtitleEl.textContent = `Ganador de la sala: ${data.winners[0]}`;
@@ -830,7 +767,7 @@ export class Game {
       ? `Sobreviviste hasta el Nivel ${data.level}`
       : `Fuiste eliminado en el Nivel ${data.eliminated[me]}`;
 
-    hintEl.textContent = "esperando que el host inicie una nueva ronda";
+    hintEl.textContent = "Esperando a que el anfitrión siga";
 
     this.room!.reportScore(myFinalScore);
   }
@@ -842,6 +779,8 @@ export class Game {
     this.lastTime = now;
 
     this.update(dt);
+    this.scene.update(dt, now);
+    this.scene.draw();
 
     requestAnimationFrame(this.tick);
   };
@@ -881,7 +820,6 @@ export class Game {
 
       if (!config) {
         this.initBoard(3, 1);
-        this.hud.revealBoard();
         SoundEffects.playStart();
         await this.animateRevealCoin();
         const fallbackSwaps = this.generateSwapsList(3, 3);
@@ -897,7 +835,6 @@ export class Game {
       this.hud.updateStats(this.level);
 
       this.initBoard(config.cupsCount, config.initialCoinSlot);
-      this.hud.revealBoard();
       SoundEffects.playStart();
       await this.animateRevealCoin();
       await this.runShuffling(config.swaps, config.speed);
@@ -914,7 +851,6 @@ export class Game {
       this.currentCoinSlot = Math.min(this.currentCoinSlot, config.cups - 1);
       
       this.initBoard(config.cups, this.currentCoinSlot);
-      this.hud.revealBoard();
       SoundEffects.playStart();
       await this.animateRevealCoin();
       
@@ -928,5 +864,6 @@ export class Game {
     window.removeEventListener("keydown", this.handleKeyDown);
     this.container?.removeEventListener("pointerdown", this.handlePointerDown);
     this.clearSelectionTimer();
+    this.scene.dispose();
   }
 }

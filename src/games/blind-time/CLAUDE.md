@@ -10,24 +10,47 @@ puntaje es el error absoluto en milisegundos: **menos es mejor**.
 codigo (heredado de reaction-time, con el que comparte estructura) sigue ahi, pero
 en la practica solo corre una vuelta.
 
-## Module layout
+Es un reloj de bolsillo con tapa: la tapa abierta muestra la esfera, y al segundo y
+medio se cierra. Direccion de arte: `DESIGN.md` ("Saboneta").
 
-- `main.ts` — entry point, monta `Game` en `#app`.
-- `game/Game.ts` — maquina de estados, sorteo del objetivo, cronometro por dt,
-  registro del resultado y ranking.
-- `game/Hud.ts` — overlays (inicio, espera, ciego, resultado, game over), los dots
-  de progreso de ronda (`RoundStatus`) y el `LeaderboardPanel`.
-- `game/SoundEffects.ts` — Web Audio sintetizado (countdown tick, exito, neutro,
-  falta).
+## Modulos
+
+- `main.ts` — monta `Game` en `#app`.
+- `game/Game.ts` — maquina de estados, sorteo del objetivo, medicion, resultado,
+  record local y sala.
+- `game/Hud.ts` — DOM: ficha con el objetivo y el casillero "Frenaste en", sello con
+  el error, nota con la indicacion, cuenta y papel de inicio / final.
+- `game/Watch.ts` — el reloj: canvas ya dibujados que solo se mueven (aguja y tapa son
+  transformaciones CSS). `game/watchArt.ts` tiene los dibujos, con el centro en (0, 0)
+  y la caja de radio 1. `game/desk.ts` dibuja el escritorio.
+- `game/layout.ts` — `computeLayout(w, h)`: una o dos columnas. Publica `--cx`,
+  `--cy`, `--r`, `--ticket-*` y `--note-*`.
+- `game/SoundEffects.ts` — Web Audio sintetizado.
 - `game/constants.ts` — `TOTAL_ROUNDS`, rango del objetivo, `BLIND_THRESHOLD`,
-  clave de localStorage, countdown.
+  `DIAL_SECONDS` (15 s por vuelta: cubre el objetivo maximo y el tope de espera), clave
+  de localStorage, cuenta.
+
+## A ciegas no se filtra nada
+
+Con la tapa puesta (`state-blind`) la pantalla es una foto: sin animaciones CSS, sin
+sonidos y **sin escribir en el DOM** (ni siquiera lo que queda tapado). Reglas:
+
+- La tapa se cierra en un cuadro, sin transicion ni sonido. Abrirse al frenar si se
+  anima, porque el tiempo ya esta medido.
+- No agregar latidos, brillos ni textos que cambien en ese estado. La version anterior
+  tenia un pulso de 1 s en el cartel y otro de 2 s en el fondo y en el objetivo: eran
+  un metronomo, y se contaban los segundos con el. El anillo de progreso tambien se
+  seguia actualizando en el DOM, oculto.
+- El dibujo usa su propio azar sembrado, no `Math.random`.
 
 ## State machine
 
 `ready` -> `countdown` (3/2/1/YA compartido) -> `running` (se ve el reloj) ->
 `blind` (a partir de `BLIND_THRESHOLD`, el reloj se oculta) -> `stopped`
-(resultado) -> `gameOver`. Frenar antes de que arranque la ronda es `earlyClick`
-(falta): marca el dot como `foul` y **repite la ronda**, sin registrar resultado.
+(resultado) -> `gameOver`. Frenar con la tapa abierta es `earlyClick`
+(falta): sella la ficha como nula y **repite la ronda** (con otro objetivo), sin
+registrar resultado. Pasar los 15 s sin frenar tambien es falta, con su propio texto
+(`showEarlyClickState(true)`).
 
 **Gotcha:** el resultado se registra en `handleStop` (`roundsData.push`), pero el
 puntaje recien se reporta en `endGame`, que se dispara con Enter/click desde
@@ -37,7 +60,8 @@ cuando la ronda cierra.
 
 ## Ranking global (menor error, mejor)
 
-`meta.ts` declara `direction: "lower"` y `format: (n) => \`${Math.round(n)} ms\``.
+`meta.ts` declara `direction: "lower"`, `season: "2"` (sin el latido que servia de metronomo
+las marcas viejas no son comparables; el mejor local usa la clave `blind-time:best:2`) y `format: (n) => \`${Math.round(n)} ms\``.
 `endGame()` promedia el error absoluto de las rondas validas (no-foul). El
 fallback `9999` de `calculateCurrentAverage() ?? 9999` en el hook `getScore` es un
 "peor puntaje posible" para cuando todavia no hay ninguna ronda registrada; nunca

@@ -3,7 +3,7 @@ import type { GameEntry } from "../../games";
 export const meta: GameEntry = {
   id: "dunk-shot",
   title: "Dunk Shot",
-  description: "Estira, apunta y encesta la pelota en el aro siguiente encadenando canastas perfectas.",
+  description: "Estirá, apuntá y encestá de aro en aro, de la cancha del barrio hasta arriba de la antena, encadenando canastas perfectas.",
   path: "/games/dunk-shot/",
   controls: "Arrastrá para estirar, apuntá y soltá para encestar.",
   howTo: {

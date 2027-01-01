@@ -1,5 +1,5 @@
 import { getSupabase } from "./supabase";
-import { getScoring, getDirection, getRankingMetric } from "./scoring";
+import { boardVariant, getScoring, getDirection, getRankingMetric } from "./scoring";
 import { games } from "../games";
 
 /**
@@ -57,7 +57,7 @@ function representativeBoards(): Board[] {
     const variant = getScoring(game.id).variants?.[0];
     return {
       game_id: game.id,
-      variant: variant ?? "",
+      variant: boardVariant(game.id, variant),
       ascending: getDirection(game.id, variant) === "lower",
       wins: getRankingMetric(game.id) === "wins",
     };

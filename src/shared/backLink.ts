@@ -40,6 +40,10 @@ const CSS = `
 .mg-back:active { transform: translateY(1px); }
 .mg-back:focus-visible { outline: 3px solid #00f0ff; outline-offset: 2px; }
 .mg-back[hidden] { display: none; }
+/* Celu parado, en una sala: solo "salir", para convivir con el strip (RoomOverlay). */
+@media (max-width: 480px) and (orientation: portrait) {
+  .mg-back__long { display: none; }
+}
 .mg-back--confirm, .mg-back--confirm:hover { background: #efeee6; color: #111; cursor: default; }
 .mg-back__btn {
   padding: 3px 10px; border-radius: 999px; border: 2px solid #111;
@@ -66,7 +70,14 @@ function inRoom(): boolean {
 }
 
 function wireRoomExit(link: HTMLAnchorElement): void {
-  link.textContent = "← salir de la sala";
+  // En el celu parado el "de la sala" se oculta (ver el CSS); el lector lo lee igual.
+  link.style.gap = "0";
+  link.textContent = "← salir";
+  const long = document.createElement("span");
+  long.className = "mg-back__long";
+  long.textContent = "\u00a0de la sala";
+  link.append(long);
+  link.setAttribute("aria-label", "salir de la sala");
 
   // La confirmacion es un panel aparte, no botones adentro del <a>.
   const panel = document.createElement("div");

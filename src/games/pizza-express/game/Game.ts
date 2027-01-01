@@ -47,6 +47,9 @@ const COUNTDOWN_STEP = 0.75;
 const SHAKE_DURATION = 0.5;
 const SHAKE_MAGNITUDE = 0.55;
 
+/** En pantalla tactil el tutorial habla del toque, no de las teclas. */
+const TOUCH = window.matchMedia("(pointer: coarse)").matches;
+
 export class Game {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
@@ -320,7 +323,7 @@ export class Game {
       this.hud.setTokens(false, this.pizzasLeft, this.customersLeft);
     }
     let text: string | null = null;
-    if (this.elapsed < 5) text = "W / ↑ / Espacio para lanzar la pizza";
+    if (this.elapsed < 5) text = TOUCH ? "Tocá la pantalla para lanzar la pizza" : "W / ↑ / Espacio para lanzar la pizza";
     else if (this.elapsed < TUTORIAL_SECONDS) text = "Ponete del lado de la calle al que querés tirar";
     if (text !== this.bubbleText) {
       this.bubbleText = text;
@@ -347,7 +350,7 @@ export class Game {
       this.scooter.update(dt, this.input.dirX, dz);
       this.street.scroll(dz, dt);
 
-      const missed = this.mailboxes.update(dt, dz, d);
+      const missed = this.mailboxes.update(dt, dz, speed, d);
       if (missed > 0) this.onCustomerMissed(missed);
       this.thrower.update(dt);
 
@@ -364,7 +367,7 @@ export class Game {
       const dz = (this.state === "countdown" ? 10 : 5) * dt;
       this.street.scroll(dz, dt);
       this.scooter.update(dt, 0, dz);
-      this.mailboxes.update(dt, dz, 0);
+      this.mailboxes.update(dt, dz, BASE_SPEED, 0);
       if (this.state !== "countdown") {
         this.obstacles.update(dt, dz, 999, BASE_SPEED, 0); // 999 = never collide off-road
       }

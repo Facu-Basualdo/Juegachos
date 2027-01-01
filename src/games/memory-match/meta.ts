@@ -4,7 +4,7 @@ import { type GameScoring, formatTimeMoves } from "../../shared/scoring-core";
 export const meta: GameEntry = {
   id: "memory-match",
   title: "Memoria",
-  description: "Encuentra los pares dando vuelta las cartas: contrarreloj en solitario, y por turnos sobre un tablero compartido en las salas.",
+  description: "Encontrá los pares dando vuelta las cartas: contrarreloj en solitario, y por turnos sobre un tablero compartido en las salas.",
   path: "/games/memory-match/",
   controls: "Clic o toque para dar vuelta las cartas y encontrar los pares.",
   howTo: {

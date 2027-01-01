@@ -75,7 +75,8 @@ export function seoPlugin(root: string): Plugin {
       }
       // Paginas que no son juegos: ya traen su title / description escritos a mano.
       // La Feria necesita un codigo de sala: su fuente ya trae el noindex.
-      if (page === "rooms/lobby/index.html") return html;
+      // /reportes/ es privada: tambien trae el suyo.
+      if (page === "rooms/lobby/index.html" || page === "reportes/index.html") return html;
       const dir = page.replace(/index\.html$/, "");
       return inject(html, canonical(`/${dir}`), "");
     },

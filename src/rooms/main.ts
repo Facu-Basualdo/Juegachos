@@ -1,5 +1,5 @@
 import "./style.css";
-import { roomGames, coverUrl } from "../games";
+import { games, roomGames, coverUrl } from "../games";
 import { isLeaderboardEnabled } from "../shared/supabase";
 import { getNickname, setNickname, NICKNAME_MAX } from "../shared/nickname";
 import {
@@ -747,6 +747,74 @@ function renderLobby(code: string, player: string): void {
   settingsError.className = "error";
   settingsPanel.append(settingsFormWrap, settingsError);
 
+  // Lo que eligio el anfitrion, de solo lectura (solo invitados: el host ya lo ve
+  // en su formulario). Se redibuja solo cuando cambia la seleccion, no en cada
+  // refresco, asi las portadas no parpadean con el poll.
+  const gamesPanel = document.createElement("div");
+  gamesPanel.className = "panel";
+  gamesPanel.style.display = "none";
+  gamesPanel.innerHTML = `<div class="panel__title">Juegos</div>`;
+  const gamesBody = document.createElement("div");
+  gamesPanel.append(gamesBody);
+  let gamesSignature = "";
+
+  const renderGuestGames = (settings: RoomSettings): void => {
+    const playlist = settings.playlist ?? [];
+    const signature = `${settings.totalRounds}|${playlist.join(",")}`;
+    if (signature === gamesSignature) return;
+    gamesSignature = signature;
+    gamesBody.innerHTML = "";
+
+    const total = settings.totalRounds;
+    const summary = document.createElement("p");
+    summary.className = "lobby-games__summary";
+    if (playlist.length === 0) {
+      summary.textContent =
+        total === 1
+          ? "1 juego. Lo votan entre todos al empezar."
+          : `${total} juegos. Cada uno se vota entre todos antes de jugarlo.`;
+      gamesBody.append(summary);
+      return;
+    }
+    summary.textContent =
+      playlist.length < total
+        ? `El anfitrion esta eligiendo los juegos (${playlist.length}/${total}).`
+        : total === 1
+          ? "El anfitrion eligio este juego."
+          : `El anfitrion eligio ${total} juegos, en este orden.`;
+
+    const grid = document.createElement("ol");
+    grid.className = "playlist lobby-games";
+    playlist.forEach((id, i) => {
+      const game = games.find((g) => g.id === id);
+      if (!game) return;
+      const item = document.createElement("li");
+      item.className = "playlist__item playlist__item--static";
+      if (game.accent) item.style.setProperty("--game-accent", game.accent);
+      const cover = document.createElement("span");
+      cover.className = "playlist__cover";
+      const img = document.createElement("img");
+      img.src = coverUrl(game.id);
+      img.alt = "";
+      img.loading = "lazy";
+      img.addEventListener("error", () => img.remove());
+      cover.append(img);
+      if (total > 1) {
+        const order = document.createElement("span");
+        order.className = "playlist__order";
+        order.textContent = String(i + 1);
+        cover.append(order);
+      }
+      const name = document.createElement("span");
+      name.className = "playlist__name";
+      name.textContent = game.title;
+      name.title = game.title;
+      item.append(cover, name);
+      grid.append(item);
+    });
+    gamesBody.append(summary, grid);
+  };
+
   const playersPanel = document.createElement("div");
   playersPanel.className = "panel";
   playersPanel.innerHTML = `<div class="panel__title">Jugadores</div>`;
@@ -793,7 +861,7 @@ function renderLobby(code: string, player: string): void {
   const colRight = document.createElement("div");
   colRight.className = "lobby__col";
   colLeft.append(settingsPanel);
-  colRight.append(panel, playersPanel);
+  colRight.append(panel, gamesPanel, playersPanel);
   columns.append(colLeft, colRight);
   stack.append(columns);
 
@@ -865,11 +933,14 @@ function renderLobby(code: string, player: string): void {
       main.classList.add("rooms--wide");
       columns.classList.remove("lobby__columns--solo");
       colLeft.style.display = "";
+      gamesPanel.style.display = "none";
     } else {
-      // Invitado: solo codigo + jugadores en una columna.
+      // Invitado: codigo + juegos elegidos (solo lectura) + jugadores en una columna.
       main.classList.remove("rooms--wide");
       columns.classList.add("lobby__columns--solo");
       colLeft.style.display = "none";
+      gamesPanel.style.display = "";
+      renderGuestGames(settings);
     }
 
     playersList.innerHTML = "";
@@ -1006,6 +1077,12 @@ function renderLobby(code: string, player: string): void {
     const counts: Record<string, number> = {};
     for (const v of votes) counts[v.game_id] = (counts[v.game_id] ?? 0) + 1;
     const myVote = votes.find((v) => v.player === player)?.game_id ?? null;
+    // Quien voto que, en el orden de la sala (el mismo en todas las pantallas).
+    const voters: Record<string, string[]> = {};
+    for (const p of state.players) {
+      const v = votes.find((x) => x.player === p);
+      if (v) (voters[v.game_id] ??= []).push(p);
+    }
 
     if (!voteOverlay) voteOverlay = new RoomOverlay();
     voteOverlay.showVoting({
@@ -1017,6 +1094,8 @@ function renderLobby(code: string, player: string): void {
         return { id, title: game?.title ?? id, accent: game?.accent, cover: coverUrl(id) };
       }),
       counts,
+      voters,
+      me: player,
       myVote,
       onVote: (id) => {
         void castVote(code, voteRound, player, id).then((ok) => {

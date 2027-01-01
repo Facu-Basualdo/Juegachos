@@ -7,7 +7,7 @@ pizzas at roadside mailboxes** that have a pending order (marked by a bright
 downward **arrow**). A throw is delivered to the customer **on the side of the
 street the scooter is on**; a throw with no customer in range on that side is an
 **errant pizza** that costs you a token. Throws only connect inside a **timed
-window** (`THROW_MIN_Z`..`THROW_RANGE_Z` ahead): too early is out of range and
+window** (`THROW_MIN_Z`..`throwRange()` ahead): too early is out of range and
 too close is too late to lob — both are errant. Deliveries score points with a
 **combo multiplier**. During the 10-second tutorial a **shield** (shown top-left)
 cushions errant throws; once the tutorial ends the shield is gone and you run on
@@ -16,7 +16,7 @@ errant throws and **5 mailbox tokens** for customers you let pass unserved (each
 skip also breaks the combo) — empty either pool and the run ends. It is a single
 infinite level whose speed, hazard density and customer pace
 **ramp fast** after a 10-second tutorial. It is **PC-oriented** (keyboard; no
-touch button). Solo score is total points (higher is better, default board). Art
+touch button). Solo score is total points (higher is better, `season: "2"`). Art
 direction: `DESIGN.md` ("Golden Hour Delivery"), based on the game's cover.
 
 ## Coordinate system
@@ -80,7 +80,7 @@ the road surface is `y = 0`. The scooter only moves in **X** (steering).
   field spawns them along the verges, tracks pending ones, reports **misses**
   (passed unserved), and exposes `nearestPendingTarget(side)` — the closest
   pending, unreserved customer **on that side** inside the timed throw window
-  `[THROW_MIN_Z, THROW_RANGE_Z]` ahead, or null (an errant throw — including at a
+  `[THROW_MIN_Z, throwRange()]` ahead, or null (an errant throw — including at a
   box that is still pending but already too close to lob at).
 - `game/Pizza.ts` — `PizzaThrower`: a pool of pizzas that **lob on a parabola**
   from the scooter toward the assigned pending mailbox (**homing** on the moving
@@ -96,7 +96,9 @@ the road surface is `y = 0`. The scooter only moves in **X** (steering).
   divider, spent ones greyed), the tutorial
   **thought bubble** (above the character, with a down-tail), start/game-over
   screens (two titles: crash vs "perdiste muchos pedidos"), countdown label, and
-  the leaderboard panel. No throw button (PC-oriented).
+  the leaderboard panel. No throw button: on a phone a tap throws (and the tutorial bubble
+  says so). Under 900px wide the token strip moves to the bottom, where it can't cover the
+  score.
 - `game/SoundEffects.ts` — synthesized Web Audio (countdown tick, throw whoosh,
   delivery ding whose pitch rises with the combo, miss blip, crash), no assets.
   Plus the **2-stroke moped engine loop**: a persistent node graph tuned as a
@@ -114,6 +116,8 @@ the road surface is `y = 0`. The scooter only moves in **X** (steering).
   (a `MeshToonMaterial` factory) and `glowMat` (unlit / additive glow for
   markers, sun, sparks).
 - `game/dotTexture.ts` — cached soft round sprite for the particles.
+- `game/pacing.ts` — spacing of rows / customers and the throw range, as **seconds × current
+  speed**.
 - `game/constants.ts` — **all tunable values** (road/field, speeds, difficulty
   ramp, `TUTORIAL_SECONDS`, `MISS_PIZZAS`, `MISS_CUSTOMERS`, obstacle pacing +
   gap, mailbox pacing, throwing, scoring, palette). Tune here first.
@@ -124,7 +128,7 @@ the road surface is `y = 0`. The scooter only moves in **X** (steering).
   run (instant death, like Space Rush / Cannon Dodge).
 - **Deliver:** press throw (Space / W / ↑, or a canvas tap) and a pizza auto-lobs
   to the closest pending mailbox **on the side the scooter is on** (`scooter.x`
-  sign) inside the **timed window** `[THROW_MIN_Z, THROW_RANGE_Z]` ahead — beyond
+  sign) inside the **timed window** `[THROW_MIN_Z, throwRange()]` ahead — beyond
   it is out of range and closer than `THROW_MIN_Z` is too late to lob, so each
   delivery is an exact timing call (the window used to be 0.5..18, which let you
   hold the throw until fully alongside and never miss). Delivery =
@@ -156,9 +160,21 @@ the road surface is `y = 0`. The scooter only moves in **X** (steering).
   can be spent, never a pizza, and it can't end the run). When the tutorial ends the
   shield vanishes and the speed + difficulty ramp start (`playT = elapsed −
   TUTORIAL_SECONDS`).
-- **Score** = total points (deliveries × combo). Higher is better, default board.
+- **Score** = total points (deliveries × combo). Higher is better. `season: "2"` since the
+  pacing fix (see below); the local best key ends in `:2` for the same reason.
 
 ## Non-obvious decisions
+
+**Pacing is in seconds, and the spawn point scrolls.** `nextSpawnZ` used to only move away with
+each spawn and never came back with the street, so the distance between rows kept growing (a row
+every 1.1 s at the start, every ~3 s after a minute) and the game got emptier as it got faster.
+Now `nextSpawnZ += dz` every frame and a row spawns when it reaches `*_SPAWN_Z`. Fixing only that
+would have been unplayable: the old constants were distances, and at top speed they meant a row
+every 0.16 s and a 0.15 s throw window. So rows (`OBSTACLE_INTERVAL_*`), customers
+(`MAILBOX_INTERVAL_*`) and the throw window (`THROW_WINDOW_*`) are seconds. Tuned with a simulated
+driver: with rows under ~0.9 s or customers under ~1.5 s even a perfect one has to skip customers
+in order to dodge, and skips end the run. Times measured on arrival are a bit shorter than the
+constants because the street keeps accelerating after the spawn.
 
 **`menuVisible` gates the restart during the deferred game-over.** The game-over
 overlay is deferred (600 ms after a crash, 250 ms otherwise) so the crash plays in
@@ -172,7 +188,7 @@ lands.
 **Fairness — the gap is always reachable.** `ObstacleField.spawnRow` picks a safe
 gap `[gapX ± gapHalf]` whose centre drifts from the previous row by at most the
 scooter's reachable travel (`SCOOTER_MOVE_SPEED × spacing/speed ×
-GAP_REACH_FACTOR`), and shrinks with difficulty. Obstacles are placed **only
+GAP_REACH_FACTOR`, i.e. × the row interval), and shrinks with difficulty. Obstacles are placed **only
 outside** that gap (`place()` confines each prop's full width to a blocked side
 region), so the clear path is never blocked and never jumps farther than you can
 steer — hard but never luck. A row adds a second obstacle on the other side with
@@ -187,7 +203,8 @@ band is narrow (`HALF_WIDTH.dog`), and its patrol speed is far below the scooter
 — so from anywhere you only need to sidestep its band as it arrives. Dog rows
 don't touch `prevGapX`, so gap continuity for the surrounding static rows is
 preserved, and the small sidestep keeps you near that gap line. `DOG_ROW_CHANCE_*`
-tunes how often they appear.
+tunes how often they appear. It starts at a **random X**: from a fixed verge, at top speed it
+always reached the scooter at the exact centre of the road.
 
 **Difficulty is a stepped function of play time.** `Game.difficulty(playT)`
 quantizes **post-tutorial** play time into levels (`DIFFICULTY_STEP_SECONDS`) so
@@ -197,7 +214,7 @@ and mailbox spacing. The travel **speed** ramps continuously (`BASE_SPEED →
 MAX_SPEED`) off the same `playT`, and is held at `BASE_SPEED` during the tutorial.
 
 **Throwing is a timed lob, not a snipe.** The throw window is bounded on both
-ends: `THROW_RANGE_Z` is deliberately short so you deliver as a customer
+ends: `throwRange()` is deliberately short so you deliver as a customer
 approaches (Paperboy timing), and `THROW_MIN_Z` cuts off the last stretch so
 holding the throw until the box is alongside no longer works — the drop must be
 timed inside the band. The pizza homes on the mailbox's *current* position each

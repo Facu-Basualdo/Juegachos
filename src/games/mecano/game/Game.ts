@@ -91,12 +91,16 @@ export class Game {
         this.typedInput = this.typedInput.slice(0, -1);
         this.renderStream();
       }
+      SoundEffects.playSpace();
+      this.hud.strike(e.key, false);
       return;
     }
 
     if (e.key === " ") {
       e.preventDefault();
       this.submitWord();
+      SoundEffects.playSpace();
+      this.hud.strike(e.key, false);
       return;
     }
 
@@ -107,11 +111,11 @@ export class Game {
     const pos = this.typedInput.length;
     this.typedInput += e.key;
 
-    const correct = e.key === target[pos];
-    if (correct) SoundEffects.playKey();
-    else SoundEffects.playError();
-
+    // Primero la letra en la hoja; el sonido y el gesto de la maquina la siguen.
     this.renderStream();
+    if (e.key === target[pos]) SoundEffects.playKey();
+    else SoundEffects.playError();
+    this.hud.strike(e.key, true);
   }
 
   private submitWord(): void {

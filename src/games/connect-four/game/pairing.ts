@@ -13,7 +13,7 @@ export const AI_NAME = "IA";
 export interface Pairing {
   /** Fila de room_match_state de mi tablero (una por pareja en la ronda). */
   boardNo: number;
-  /** Los dos asientos: [cian, rosa]. Si vsAI, seats[1] === AI_NAME. */
+  /** Los dos asientos: [rojo, amarillo]. Si vsAI, seats[1] === AI_NAME. */
   seats: [string, string];
   /** Mi asiento en ese tablero. */
   mySeat: 0 | 1;

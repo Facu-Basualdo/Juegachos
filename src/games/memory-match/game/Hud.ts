@@ -1,7 +1,9 @@
 import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
 import { formatClock } from "../../../shared/scoring";
-import { PLAYER_COLORS, symbolColor, symbolSvg } from "./symbols";
+import { backImageUrl, figureOrder, frontSvg } from "./cardArt";
+import { paintToken, playerColor } from "./players";
+import { buildFan, buildProps } from "./props";
 
 /** "m:ss" para el cronometro en vivo (sin centesimas para que no vibre). */
 function formatMMSS(seconds: number): string {
@@ -21,135 +23,146 @@ export interface PlayerPanelEntry {
   isMe: boolean;
 }
 
+/** Datos extra de `renderCards`, solo para el dibujo. */
+export interface RenderExtras {
+  /** Cartas del intento fallido que se estan mostrando. */
+  missed?: readonly number[];
+  /** Nombres en orden de turno (sala): arma la ficha de cada par. */
+  names?: readonly string[];
+  /** Indice propio dentro de `names`. */
+  meIdx?: number;
+}
+
 interface CardElements {
   root: HTMLDivElement;
+  token: HTMLSpanElement;
+}
+
+/** Inclinacion fija de cada carta: ninguna queda perfectamente alineada. */
+const TILTS = [-0.9, 0.6, -0.3, 1.1, 0.4, -1.2, 0.8, -0.5, 1, -0.7, 0.2];
+const CONFETTI = 12;
+const CONFETTI_COLORS = ["#dda032", "#b5342a", "#2f7279", "#f6ead0"];
+
+function div(className: string): HTMLDivElement {
+  const el = document.createElement("div");
+  el.className = className;
+  return el;
+}
+
+/** Casillero de la libreta: rotulo chico y numero grande. */
+class Stat {
+  readonly root = div("stat");
+  private readonly labelEl = div("stat__label");
+  private readonly valueEl = div("stat__value");
+  private value = "";
+
+  constructor(label: string) {
+    this.labelEl.textContent = label;
+    this.root.append(this.labelEl, this.valueEl);
+  }
+
+  /** Se llama en cada cuadro: no toca el DOM si el texto no cambio. */
+  set(value: string): void {
+    if (value === this.value) return;
+    this.value = value;
+    this.valueEl.textContent = value;
+  }
 }
 
 export class Hud {
   private readonly container: HTMLElement;
   private readonly leaderboard = new LeaderboardPanel();
 
-  private hudBar!: HTMLDivElement;
-  private pairsIndicator!: HTMLDivElement;
-  private turnIndicator!: HTMLDivElement;
-  private timeIndicator!: HTMLDivElement;
+  private readonly sideEl = div("side hidden");
+  private readonly moves = new Stat("Movimientos");
+  private readonly pairs = new Stat("Pares");
+  private readonly time = new Stat("Tiempo");
 
-  private playersPanel!: HTMLDivElement;
-  private boardEl!: HTMLDivElement;
+  private readonly turnEl = div("turn hidden");
+  private readonly turnToken = document.createElement("span");
+  private readonly turnText = document.createElement("span");
+  private readonly playersPanel = div("players-panel hidden");
+  private readonly boardEl = div("memory-board hidden");
 
-  private overlayEl!: HTMLDivElement;
-  private titleEl!: HTMLDivElement;
-  private subtitleEl!: HTMLDivElement;
-  private scoreEl!: HTMLDivElement;
-  private bestEl!: HTMLDivElement;
-  private hintEl!: HTMLDivElement;
+  private readonly overlayEl = div("overlay");
+  private readonly titleEl = div("overlay__title");
+  private readonly subtitleEl = div("overlay__subtitle");
+  private readonly scoreEl = div("overlay__score");
+  private readonly bestEl = div("overlay__bests");
+  private readonly hintEl = div("overlay__hint");
 
-  private countdownEl!: HTMLDivElement;
+  private readonly countdownEl = div("countdown");
+  private readonly countdownCard = div("countdown__card paper");
+  private countdownText: string | null = null;
 
   private cards: CardElements[] = [];
   private lastOwners: (number | null)[] = [];
 
   constructor(container: HTMLElement) {
     this.container = container;
-    this.buildMarkup();
-  }
+    container.style.setProperty("--card-back", backImageUrl());
 
-  private buildMarkup(): void {
-    this.hudBar = document.createElement("div");
-    this.hudBar.className = "hud-bar hidden";
+    const score = div("hud-bar");
+    score.append(this.moves.root, this.pairs.root, this.time.root);
 
-    this.pairsIndicator = document.createElement("div");
-    this.pairsIndicator.className = "hud-bar__pairs";
-    this.pairsIndicator.textContent = "PARES: 0";
+    this.turnEl.setAttribute("role", "status");
+    this.turnToken.className = "token";
+    this.turnText.className = "turn__text";
+    this.turnEl.append(this.turnToken, this.turnText);
+    this.sideEl.append(score, this.turnEl, this.playersPanel);
 
-    this.turnIndicator = document.createElement("div");
-    this.turnIndicator.className = "hud-bar__turn";
-
-    this.timeIndicator = document.createElement("div");
-    this.timeIndicator.className = "hud-bar__time";
-
-    this.hudBar.append(this.pairsIndicator, this.turnIndicator, this.timeIndicator);
-
-    this.playersPanel = document.createElement("div");
-    this.playersPanel.className = "players-panel hidden";
-
-    const boardWrapper = document.createElement("div");
-    boardWrapper.className = "board-wrapper";
-
-    this.boardEl = document.createElement("div");
-    this.boardEl.className = "memory-board hidden";
+    const boardWrapper = div("board-wrapper");
     boardWrapper.append(this.boardEl);
 
-    this.overlayEl = document.createElement("div");
-    this.overlayEl.className = "overlay";
-
-    this.titleEl = document.createElement("div");
-    this.titleEl.className = "overlay__title";
-
-    this.subtitleEl = document.createElement("div");
-    this.subtitleEl.className = "overlay__subtitle";
-
-    this.scoreEl = document.createElement("div");
-    this.scoreEl.className = "overlay__score";
-
-    this.bestEl = document.createElement("div");
-    this.bestEl.className = "overlay__bests";
-
-    this.hintEl = document.createElement("div");
-    this.hintEl.className = "overlay__hint";
-
-    this.overlayEl.append(this.titleEl, this.subtitleEl, this.scoreEl, this.bestEl, this.hintEl);
-    this.leaderboard.mount(this.overlayEl);
+    const cover = div("cover paper");
+    cover.append(this.titleEl, this.subtitleEl, this.scoreEl, this.bestEl, this.hintEl);
+    this.leaderboard.mount(cover);
     // Como se juega con iconos (el howTo del meta.ts): solo en la pantalla de inicio.
     new HowToPanel("memory-match").follow(this.leaderboard);
     this.leaderboard.clear();
+    this.overlayEl.append(buildFan(), cover);
 
-    this.countdownEl = document.createElement("div");
-    this.countdownEl.className = "countdown";
-
-    this.container.append(this.hudBar, this.playersPanel, boardWrapper, this.overlayEl, this.countdownEl);
+    this.countdownEl.append(this.countdownCard);
+    container.append(buildProps(), this.sideEl, boardWrapper, this.overlayEl, this.countdownEl);
   }
 
   showStart(best: { time: number | null; moves: number | null }, roomMode: boolean): void {
     this.overlayEl.classList.remove("hidden");
-    this.hudBar.classList.add("hidden");
+    this.overlayEl.dataset.kind = "start";
+    this.sideEl.classList.add("hidden");
     this.boardEl.classList.add("hidden");
-    this.playersPanel.classList.add("hidden");
 
-    this.titleEl.textContent = "MEMORIA";
+    this.titleEl.textContent = "Memoria";
     this.subtitleEl.textContent = roomMode
-      ? "Tablero compartido: por turnos, quien encuentra un par sigue jugando. Gana quien junte mas pares."
-      : "Da vuelta las cartas y encontra todos los pares lo mas rapido y con menos movimientos posible.";
+      ? "Una sola mesa para todos. Jugás por turnos, y quien encuentra un par sigue jugando. Gana quien junta más pares."
+      : "Dá vuelta las cartas de a dos y encontrá todos los pares, rápido y con pocos movimientos.";
 
-    this.scoreEl.style.display = "none";
-    this.bestEl.style.display = "block";
-    if (roomMode) {
-      this.bestEl.textContent = "";
-    } else if (best.time !== null && best.moves !== null) {
-      this.bestEl.textContent = `MEJOR RECORD: ${formatClock(best.time * 100)} - ${best.moves} mov`;
-    } else {
-      this.bestEl.textContent = "SIN RECORD AUN";
-    }
+    this.scoreEl.replaceChildren();
+    this.bestEl.textContent =
+      !roomMode && best.time !== null && best.moves !== null
+        ? `Tu récord: ${formatClock(best.time * 100)} en ${best.moves} movimientos`
+        : "";
 
-    this.hintEl.textContent = "presiona ENTER o toca la pantalla para comenzar";
+    this.hintEl.textContent = "Presioná ENTER o tocá para empezar";
     this.leaderboard.clear();
   }
 
   /** Fin del modo solo: tiempo de resolucion y movimientos usados. */
   showGameOver(elapsedSec: number, moves: number, isNewBest: boolean): void {
+    // La mesa queda a la vista detras: la portada entra despues del ultimo par.
+    this.overlayEl.dataset.kind = "over";
     this.overlayEl.classList.remove("hidden");
-    this.hudBar.classList.add("hidden");
-    this.boardEl.classList.add("hidden");
+    this.overlayEl.scrollTop = 0;
 
-    this.titleEl.textContent = isNewBest ? "¡NUEVO RECORD!" : "¡COMPLETADO!";
+    this.titleEl.textContent = isNewBest ? "¡Nuevo récord!" : "¡Mesa completa!";
     this.subtitleEl.textContent = "";
-
-    this.scoreEl.style.display = "block";
-    this.scoreEl.innerHTML = `Tiempo: ${formatClock(elapsedSec * 100)}<br>Movimientos: ${moves}`;
-
-    this.bestEl.style.display = "none";
-
-    this.hintEl.textContent = "presiona ENTER para volver a jugar";
+    const time = new Stat("Tiempo");
+    time.set(formatClock(elapsedSec * 100));
+    const count = new Stat("Movimientos");
+    count.set(String(moves));
+    this.scoreEl.replaceChildren(time.root, count.root);
+    this.bestEl.textContent = "";
+    this.hintEl.textContent = "Presioná ENTER o tocá para jugar otra vez";
   }
 
   /** Ranking combinado del modo solo (ordenado por tiempo, mov. de desempate). */
@@ -158,15 +171,13 @@ export class Hud {
   }
 
   showCountdown(text: string | null): void {
-    if (text === null) {
-      this.countdownEl.classList.remove("is-shown");
-      this.countdownEl.textContent = "";
-      return;
-    }
-    if (this.countdownEl.textContent === text) return;
-    this.countdownEl.textContent = text;
+    if (text === this.countdownText) return;
+    this.countdownText = text;
     this.countdownEl.classList.remove("is-shown");
-    // Reflow para reiniciar la animacion del pop.
+    if (text === null) return;
+    this.countdownCard.textContent = text;
+    this.countdownCard.classList.toggle("is-word", text.length > 1);
+    // Reflow para reiniciar la animacion.
     void this.countdownEl.offsetWidth;
     this.countdownEl.classList.add("is-shown");
   }
@@ -174,7 +185,7 @@ export class Hud {
   hideOverlay(): void {
     this.overlayEl.classList.add("hidden");
     this.boardEl.classList.remove("hidden");
-    this.hudBar.classList.remove("hidden");
+    this.sideEl.classList.remove("hidden");
   }
 
   /** Handler de Enter/clic del estado inicial (el caller decide arrancar). */
@@ -187,109 +198,143 @@ export class Hud {
   }
 
   /**
-   * Reconstruye la grilla de cartas boca abajo. `cards` son los ids de par en
-   * orden; las caras (simbolo + color) quedan fijas en el DOM y solo se
-   * muestran/ocultan con clases en renderCards.
+   * Reparte las cartas boca abajo. `cards` son los ids de par en orden; las caras
+   * quedan fijas en el DOM y solo se muestran/ocultan con clases en renderCards.
    */
   setupBoard(cols: number, cards: number[], onCardClick: (index: number) => void): void {
-    this.boardEl.innerHTML = "";
-    this.boardEl.style.setProperty("--cols", cols.toString());
-    this.boardEl.style.setProperty("--rows", Math.ceil(cards.length / cols).toString());
+    const rows = Math.ceil(cards.length / cols);
+    const figures = figureOrder(cards);
+    this.boardEl.replaceChildren();
+    this.boardEl.style.setProperty("--cols", String(cols));
+    this.boardEl.style.setProperty("--rows", String(rows));
     this.cards = [];
-    this.lastOwners = new Array(cards.length).fill(null);
+    this.lastOwners = new Array<number | null>(cards.length).fill(null);
 
     cards.forEach((pairId, index) => {
-      const card = document.createElement("div");
-      card.className = "card";
+      const root = div("card");
+      root.style.setProperty("--tilt", `${TILTS[index % TILTS.length]}deg`);
+      root.style.setProperty("--deal", `${index * (420 / cards.length)}ms`);
+      // De donde sale al repartir: el mazo esta abajo al medio.
+      root.style.setProperty("--from-x", `${((cols - 1) / 2 - (index % cols)) * 100}%`);
+      root.style.setProperty("--from-y", `${(rows - Math.floor(index / cols)) * 100}%`);
 
-      const inner = document.createElement("div");
-      inner.className = "card__inner";
+      const body = div("card__body");
+      const inner = div("card__inner");
+      const front = div("card__face card__face--front paper");
+      front.innerHTML = frontSvg(figures[pairId % figures.length]);
+      inner.append(div("card__face card__face--back paper paper--back"), front);
 
-      const back = document.createElement("div");
-      back.className = "card__face card__face--back";
+      const token = document.createElement("span");
+      token.className = "card__token";
+      body.append(div("card__shadow"), inner, token);
+      root.append(body);
+      root.addEventListener("click", () => onCardClick(index));
 
-      const front = document.createElement("div");
-      front.className = "card__face card__face--front";
-      front.style.color = symbolColor(pairId);
-      front.innerHTML = symbolSvg(pairId);
-
-      inner.append(back, front);
-      card.append(inner);
-      card.addEventListener("click", () => onCardClick(index));
-
-      this.cards.push({ root: card });
-      this.boardEl.append(card);
+      this.cards.push({ root, token });
+      this.boardEl.append(root);
     });
   }
 
   /**
    * Sincroniza las clases de cada carta con el estado: boca arriba y, si esta
-   * emparejada, el color del dueno. Los pares recien ganados hacen un pop.
+   * emparejada, la ficha del dueno. Los pares recien ganados festejan una vez.
    */
-  renderCards(faceUp: boolean[], ownerColorIdx: (number | null)[]): void {
+  renderCards(faceUp: boolean[], ownerColorIdx: (number | null)[], extras: RenderExtras = {}): void {
+    const { missed = [], names, meIdx = -1 } = extras;
     this.cards.forEach((card, i) => {
-      card.root.classList.toggle("is-up", faceUp[i]);
-
       const owner = ownerColorIdx[i];
+      card.root.classList.toggle("is-up", faceUp[i]);
+      card.root.classList.toggle("is-miss", missed.includes(i));
       card.root.classList.toggle("is-matched", owner !== null);
-      if (owner !== null) {
-        card.root.style.setProperty("--owner-color", PLAYER_COLORS[owner % PLAYER_COLORS.length]);
-        if (this.lastOwners[i] === null) {
-          card.root.classList.remove("is-won");
-          void card.root.offsetWidth;
-          card.root.classList.add("is-won");
+      card.root.classList.toggle("is-mine", owner !== null && owner === meIdx);
+      card.root.classList.toggle("is-owned", owner !== null && names !== undefined);
+
+      if (owner !== null && this.lastOwners[i] === null) {
+        if (names) {
+          paintToken(card.token, names[owner] ?? "", owner, owner === meIdx);
+          card.root.style.setProperty("--enamel", playerColor(owner).base);
         }
-      } else {
-        card.root.classList.remove("is-won");
+        this.celebrate(card.root, names ? playerColor(owner).base : null);
       }
       this.lastOwners[i] = owner;
     });
   }
 
+  /** Papelitos sobre la carta recien ganada; se sacan solos al terminar. */
+  private celebrate(card: HTMLElement, color: string | null): void {
+    const burst = div("burst");
+    for (let k = 0; k < CONFETTI; k++) {
+      const bit = document.createElement("i");
+      const angle = (k / CONFETTI) * Math.PI * 2 + 0.3;
+      const reach = 62 + ((k * 37) % 34);
+      bit.style.setProperty("--dx", `${Math.cos(angle) * reach}cqw`);
+      bit.style.setProperty("--dy", `${Math.sin(angle) * reach}cqw`);
+      bit.style.setProperty("--spin", `${180 + k * 47}deg`);
+      bit.style.background = color && k % 2 ? color : CONFETTI_COLORS[k % CONFETTI_COLORS.length];
+      burst.append(bit);
+    }
+    card.append(burst);
+    window.setTimeout(() => burst.remove(), 1100);
+  }
+
   /** Marcador del modo sala: pares propios (el tiempo va en la franja de sala). */
   setStats(pairs: number): void {
-    this.pairsIndicator.textContent = `PARES: ${pairs}`;
-    this.timeIndicator.textContent = "";
+    this.container.classList.add("is-room");
+    this.pairs.set(String(pairs));
   }
 
   /** Marcador del modo solo: movimientos, progreso de pares y cronometro. */
   setSoloStats(moves: number, pairsFound: number, totalPairs: number, elapsedSec: number): void {
-    this.pairsIndicator.textContent = `MOVIMIENTOS: ${moves}`;
-    this.turnIndicator.textContent = `PARES: ${pairsFound}/${totalPairs}`;
-    this.turnIndicator.classList.remove("is-mine");
-    this.timeIndicator.textContent = `TIEMPO: ${formatMMSS(elapsedSec)}`;
+    this.moves.set(String(moves));
+    this.pairs.set(`${pairsFound}/${totalPairs}`);
+    this.time.set(formatMMSS(elapsedSec));
   }
 
-  /** Banner de turno / estado del tablero compartido. */
+  /** Cartel de turno / estado del tablero compartido (solo salas). */
   setTurnText(text: string | null, isMine = false): void {
-    this.turnIndicator.textContent = text ?? "";
-    this.turnIndicator.classList.toggle("is-mine", isMine);
+    this.container.classList.add("is-room");
+    this.turnEl.classList.toggle("hidden", text === null);
+    this.turnText.textContent = text ?? "";
+    this.turnEl.classList.toggle("is-mine", isMine);
+    // Fuera de turno los dorsos se apagan: la mesa dice si podes tocar.
+    this.boardEl.classList.toggle("is-waiting", text !== null && !isMine);
   }
 
   /** Marcador por jugador (modo sala); null lo oculta. */
   showPlayers(entries: PlayerPanelEntry[] | null): void {
-    if (!entries) {
-      this.playersPanel.classList.add("hidden");
-      return;
-    }
-    this.playersPanel.classList.remove("hidden");
-    this.playersPanel.innerHTML = "";
-    for (const entry of entries) {
-      const chip = document.createElement("div");
-      chip.className = "player-chip";
-      chip.classList.toggle("is-turn", entry.isTurn);
-      chip.style.setProperty("--player-color", PLAYER_COLORS[entry.colorIdx % PLAYER_COLORS.length]);
+    this.playersPanel.classList.toggle("hidden", !entries);
+    if (!entries) return;
+    this.playersPanel.replaceChildren(
+      ...entries.map((entry) => {
+        const chip = div("player-chip");
+        chip.classList.toggle("is-turn", entry.isTurn);
+        chip.classList.toggle("is-me", entry.isMe);
 
-      const name = document.createElement("span");
-      name.className = "player-chip__name";
-      name.textContent = entry.isMe ? `${entry.player} (tu)` : entry.player;
+        const token = document.createElement("span");
+        token.className = "token";
+        paintToken(token, entry.player, entry.colorIdx, entry.isMe);
+        chip.style.setProperty("--enamel", playerColor(entry.colorIdx).base);
 
-      const pairs = document.createElement("span");
-      pairs.className = "player-chip__pairs";
-      pairs.textContent = String(entry.pairs);
+        const name = document.createElement("span");
+        name.className = "player-chip__name";
+        name.textContent = entry.isMe ? `${entry.player} (vos)` : entry.player;
 
-      chip.append(name, pairs);
-      this.playersPanel.append(chip);
+        const pairs = document.createElement("span");
+        pairs.className = "player-chip__pairs";
+        pairs.textContent = String(entry.pairs);
+
+        chip.append(token, name, pairs);
+        return chip;
+      }),
+    );
+
+    const turn = entries.find((e) => e.isTurn);
+    this.turnToken.classList.toggle("hidden", !turn);
+    if (turn) {
+      paintToken(this.turnToken, turn.player, turn.colorIdx, turn.isMe);
+      this.container.style.setProperty("--turn-color", playerColor(turn.colorIdx).base);
+    } else {
+      this.container.style.removeProperty("--turn-color");
     }
   }
 }

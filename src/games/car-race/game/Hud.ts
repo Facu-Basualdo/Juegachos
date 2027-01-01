@@ -1,55 +1,91 @@
-import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
-import type { CarInput } from "./Car";
+import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
+import type { CameraMode } from "./render/Camera";
 
-/** HUD DOM del juego: vueltas, cronometro, posicion, overlays y tactil. */
+/** Lo que muestra cada circuito en el selector y en la votacion. */
+export interface TrackCard {
+  name: string;
+  place: string;
+  accent: string;
+  /** Trazo SVG del circuito, en 100 x 62. */
+  d: string;
+}
+
+/** Datos del circuito elegido, para la pantalla de inicio. */
+export interface StartInfo {
+  track: string;
+  place: string;
+  laps: number;
+  best: string;
+}
+
+/** HUD y carteles en DOM: tablero de carrera, inicio, votacion y llegada. */
 export class Hud {
-  /** Estado de los botones tactiles; el juego lo combina con el teclado. */
-  readonly touchInput: CarInput = { up: false, down: false, left: false, right: false };
-
-  private lapEl!: HTMLElement;
-  private timeEl!: HTMLElement;
-  private posEl!: HTMLElement;
-  private trackEl!: HTMLElement;
-  private countdownEl!: HTMLElement;
-  private overlayEl!: HTMLElement;
-  private overlayTitleEl!: HTMLElement;
-  private overlaySubtitleEl!: HTMLElement;
-  private overlayStat1El!: HTMLElement;
-  private overlayStat2El!: HTMLElement;
-  private overlayButtonEl!: HTMLButtonElement;
-  private statsEl!: HTMLElement;
-  private mapsEl!: HTMLElement;
-  private mapChips: HTMLElement[] = [];
-  private voteCountEls: HTMLElement[] = [];
+  private readonly root: HTMLElement;
+  private readonly lapEl: HTMLElement;
+  private readonly timeEl: HTMLElement;
+  private readonly deltaEl: HTMLElement;
+  private readonly posEl: HTMLElement;
+  private readonly posBox: HTMLElement;
+  private readonly refEl: HTMLElement;
+  private readonly trackEl: HTMLElement;
+  private readonly speedEl: HTMLElement;
+  private readonly chargeEls: HTMLElement[];
+  private readonly chargeBox: HTMLElement;
+  private readonly statusEl: HTMLElement;
+  private readonly countdownEl: HTMLElement;
+  private readonly overlayEl: HTMLElement;
+  private readonly kickerEl: HTMLElement;
+  private readonly titleEl: HTMLElement;
+  private readonly subtitleEl: HTMLElement;
+  private readonly timeStatEl: HTMLElement;
+  private readonly bestStatEl: HTMLElement;
+  private readonly timeStatBox: HTMLElement;
+  private readonly buttonEl: HTMLButtonElement;
+  private readonly cameraEl: HTMLButtonElement;
+  private readonly statsEl: HTMLElement;
+  private readonly mapsEl: HTMLElement;
+  private chips: HTMLElement[] = [];
+  private voteEls: HTMLElement[] = [];
   private readonly leaderboard = new LeaderboardPanel();
   private readonly howTo = new HowToPanel("car-race");
+  /** Ultimo valor escrito en cada elemento: el DOM se toca solo si cambio. */
+  private readonly last = new Map<HTMLElement, string>();
+  private deltaTimer = 0;
 
-  constructor(container: HTMLElement, onAction: () => void) {
+  constructor(container: HTMLElement, onAction: () => void, onCamera: () => void) {
     const hud = document.createElement("div");
-    hud.className = "hud";
+    hud.className = "hud hud--idle";
     hud.innerHTML = `
-      <div class="hud__top">
-        <div class="hud__block">
-          <span class="hud__label">Vuelta</span>
-          <span class="hud__value" id="race-lap">-</span>
-        </div>
-        <div class="hud__block hud__block--center">
-          <span class="hud__label">Tiempo</span>
-          <span class="hud__value hud__value--time" id="race-time">0:00.00</span>
-        </div>
-        <div class="hud__block hud__block--right">
-          <span class="hud__label">Posición</span>
-          <span class="hud__value" id="race-pos">-</span>
-        </div>
+      <div class="hud__laps">
+        <div class="hud__cell"><span class="hud__label">Vuelta</span><b class="hud__big" data-e="lap">-</b></div>
+        <div class="hud__cell" data-e="posbox" hidden><span class="hud__label">Puesto</span><b class="hud__big" data-e="pos">-</b></div>
       </div>
-      <div class="hud__track" id="race-track"></div>
-    `;
+      <div class="hud__clock">
+        <b class="hud__time" data-e="time">0:00.00</b>
+        <span class="hud__delta" data-e="delta" hidden></span>
+        <span class="hud__ref" data-e="ref"></span>
+      </div>
+      <div class="hud__status" data-e="status" hidden></div>
+      <div class="hud__track" data-e="track"></div>
+      <div class="hud__speed">
+        <div class="hud__kmh"><b data-e="speed">0</b><span>km/h</span></div>
+        <div class="charge" data-e="charge" data-level="0"><i></i><i></i><i></i></div>
+      </div>`;
     container.append(hud);
-    this.lapEl = hud.querySelector("#race-lap")!;
-    this.timeEl = hud.querySelector("#race-time")!;
-    this.posEl = hud.querySelector("#race-pos")!;
-    this.trackEl = hud.querySelector("#race-track")!;
+    this.root = hud;
+    const el = (name: string): HTMLElement => hud.querySelector<HTMLElement>(`[data-e="${name}"]`)!;
+    this.lapEl = el("lap");
+    this.posBox = el("posbox");
+    this.posEl = el("pos");
+    this.timeEl = el("time");
+    this.deltaEl = el("delta");
+    this.refEl = el("ref");
+    this.statusEl = el("status");
+    this.trackEl = el("track");
+    this.speedEl = el("speed");
+    this.chargeBox = el("charge");
+    this.chargeEls = [...this.chargeBox.querySelectorAll<HTMLElement>("i")];
 
     this.countdownEl = document.createElement("div");
     this.countdownEl.className = "countdown hidden";
@@ -58,244 +94,252 @@ export class Hud {
     this.overlayEl = document.createElement("div");
     this.overlayEl.className = "overlay";
     this.overlayEl.innerHTML = `
-      <div class="overlay__card">
-        <h1 class="overlay__title" id="overlay-title">NEON DRIFT</h1>
-        <p class="overlay__subtitle" id="overlay-subtitle"></p>
-        <div class="overlay__maps" id="overlay-maps"></div>
-        <div class="overlay__stats">
-          <div class="overlay__stat">
-            <span class="hud__label">Tiempo</span>
-            <span class="overlay__stat-val primary" id="overlay-stat-1">-</span>
+      <div class="overlay__box">
+        <div class="overlay__main">
+          <p class="overlay__kicker"></p>
+          <h1 class="overlay__title">NEON DRIFT</h1>
+          <p class="overlay__subtitle"></p>
+          <div class="overlay__maps"></div>
+          <div class="overlay__stats">
+            <div class="overlay__stat overlay__stat--time"><span class="hud__label">Tu tiempo</span><b></b></div>
+            <div class="overlay__stat overlay__stat--best"><span class="hud__label">Tu récord</span><b></b></div>
           </div>
-          <div class="overlay__stat">
-            <span class="hud__label">Récord</span>
-            <span class="overlay__stat-val secondary" id="overlay-stat-2">-</span>
+          <div class="overlay__row">
+            <button class="overlay__button" type="button">CORRER</button>
+            <button class="overlay__camera" type="button"></button>
           </div>
+          <p class="overlay__tip">Enter o tocá la pantalla para largar</p>
         </div>
-        <button class="overlay__button" id="overlay-button">JUGAR</button>
-        <div class="overlay__instructions">
-          <b>Flechas</b> o <b>WASD</b>: acelerar, frenar y doblar.<br>
-          En móviles usa los controles táctiles. Las paredes te mantienen en pista.
-        </div>
-      </div>
-    `;
+        <div class="overlay__side"></div>
+      </div>`;
     container.append(this.overlayEl);
-    this.overlayTitleEl = this.overlayEl.querySelector("#overlay-title")!;
-    this.overlaySubtitleEl = this.overlayEl.querySelector("#overlay-subtitle")!;
-    this.overlayStat1El = this.overlayEl.querySelector("#overlay-stat-1")!;
-    this.overlayStat2El = this.overlayEl.querySelector("#overlay-stat-2")!;
-    this.overlayButtonEl = this.overlayEl.querySelector("#overlay-button")!;
-    this.overlayButtonEl.addEventListener("click", onAction);
-    this.statsEl = this.overlayEl.querySelector(".overlay__stats")!;
-    this.mapsEl = this.overlayEl.querySelector("#overlay-maps")!;
+    const o = (sel: string): HTMLElement => this.overlayEl.querySelector<HTMLElement>(sel)!;
+    this.kickerEl = o(".overlay__kicker");
+    this.titleEl = o(".overlay__title");
+    this.subtitleEl = o(".overlay__subtitle");
+    this.timeStatBox = o(".overlay__stat--time");
+    this.timeStatEl = o(".overlay__stat--time b");
+    this.bestStatEl = o(".overlay__stat--best b");
+    this.statsEl = o(".overlay__stats");
+    this.mapsEl = o(".overlay__maps");
+    this.buttonEl = o(".overlay__button") as HTMLButtonElement;
+    this.buttonEl.addEventListener("click", onAction);
+    this.cameraEl = o(".overlay__camera") as HTMLButtonElement;
+    this.cameraEl.addEventListener("click", onCamera);
 
-    this.leaderboard.mount(this.overlayEl.querySelector(".overlay__card")!);
-
+    const side = o(".overlay__side");
+    this.leaderboard.mount(side);
     // Como se juega con iconos (el howTo del meta.ts): solo en la pantalla de inicio.
-
-    this.howTo.mount(this.leaderboard.root.parentElement!, this.leaderboard.root).hides(".overlay__instructions");
+    this.howTo.mount(this.leaderboard.root.parentElement!, this.leaderboard.root);
     this.leaderboard.clear();
-
-    this.createTouchControls(container);
   }
 
-  private createTouchControls(container: HTMLElement): void {
-    const controls = document.createElement("div");
-    controls.className = "race-controls";
-    controls.innerHTML = `
-      <div class="race-controls__cluster race-controls__cluster--left">
-        <div class="race-btn" data-k="left">◀</div>
-        <div class="race-btn" data-k="right">▶</div>
-      </div>
-      <div class="race-controls__cluster race-controls__cluster--right">
-        <div class="race-btn race-btn--brake" data-k="down">▼</div>
-        <div class="race-btn race-btn--gas" data-k="up">▲</div>
-      </div>
-    `;
-    container.append(controls);
-
-    for (const btn of controls.querySelectorAll<HTMLElement>(".race-btn")) {
-      const key = btn.dataset.k as keyof CarInput;
-      const press = (e: Event) => {
-        e.preventDefault();
-        this.touchInput[key] = true;
-      };
-      const release = (e: Event) => {
-        e.preventDefault();
-        this.touchInput[key] = false;
-      };
-      btn.addEventListener("pointerdown", press);
-      btn.addEventListener("pointerup", release);
-      btn.addEventListener("pointercancel", release);
-      btn.addEventListener("pointerleave", release);
-      btn.addEventListener("contextmenu", (e) => e.preventDefault());
-    }
+  private write(el: HTMLElement, text: string): void {
+    if (this.last.get(el) === text) return;
+    this.last.set(el, text);
+    el.textContent = text;
   }
 
-  /** Crea los chips de seleccion de circuito con miniatura del trazado. */
-  buildMapSelector(
-    tracks: { name: string; accent: string; d: string }[],
-    onSelect: (idx: number) => void,
-  ): void {
-    this.mapsEl.innerHTML = `<span class="overlay__maps-label">Elegí circuito</span>`;
-    const row = document.createElement("div");
-    row.className = "overlay__maps-row";
-    this.mapChips = tracks.map((t, i) => {
-      const chip = document.createElement("button");
-      chip.className = "map-chip";
-      chip.style.setProperty("--chip-accent", t.accent);
-      chip.innerHTML = `
-        <svg class="map-chip__svg" viewBox="0 0 100 62" aria-hidden="true">
-          <path d="${t.d}" fill="none" stroke="${t.accent}" stroke-width="5"
-                stroke-linejoin="round" stroke-linecap="round" />
-        </svg>
-        <span class="map-chip__name">${t.name}</span>`;
-      chip.addEventListener("click", () => onSelect(i));
-      row.append(chip);
-      return chip;
-    });
-    this.mapsEl.append(row);
-  }
+  // ---------- Tablero ----------
 
-  /** Marca el circuito activo en el selector. */
-  setSelectedMap(idx: number): void {
-    this.mapChips.forEach((chip, i) => chip.classList.toggle("selected", i === idx));
-  }
-
-  /**
-   * Pantalla de votacion de circuito en sala: chips clickeables con contador de
-   * votos. El overlay tapa la pista de fondo hasta que se decide el ganador.
-   */
-  showMapVote(
-    tracks: { name: string; accent: string; d: string }[],
-    onVote: (idx: number) => void,
-  ): void {
-    this.overlayTitleEl.textContent = "VOTÁ EL CIRCUITO";
-    this.overlaySubtitleEl.textContent = "";
-    this.overlayButtonEl.style.display = "none";
-    this.statsEl.classList.add("hidden");
-    this.leaderboard.clear();
-
-    this.mapsEl.classList.remove("hidden");
-    this.mapsEl.innerHTML = `<span class="overlay__maps-label">El más votado gana (empate al azar)</span>`;
-    const row = document.createElement("div");
-    row.className = "overlay__maps-row";
-    this.voteCountEls = [];
-    this.mapChips = tracks.map((t, i) => {
-      const chip = document.createElement("button");
-      chip.className = "map-chip";
-      chip.style.setProperty("--chip-accent", t.accent);
-      chip.innerHTML = `
-        <svg class="map-chip__svg" viewBox="0 0 100 62" aria-hidden="true">
-          <path d="${t.d}" fill="none" stroke="${t.accent}" stroke-width="5"
-                stroke-linejoin="round" stroke-linecap="round" />
-        </svg>
-        <span class="map-chip__name">${t.name}</span>
-        <span class="map-chip__votes"></span>`;
-      const badge = chip.querySelector<HTMLElement>(".map-chip__votes")!;
-      badge.style.cssText =
-        "min-width:1.1rem;height:1.1rem;line-height:1.1rem;margin-top:2px;border-radius:999px;" +
-        "font-size:0.72rem;font-weight:800;color:#0a0b0e;background:var(--chip-accent);" +
-        "display:inline-block;text-align:center;visibility:hidden;";
-      chip.addEventListener("click", () => onVote(i));
-      row.append(chip);
-      this.voteCountEls.push(badge);
-      return chip;
-    });
-    this.mapsEl.append(row);
-    this.overlayEl.classList.remove("hidden");
-  }
-
-  /** Actualiza contadores de votos, el circuito propio elegido y el texto de estado. */
-  updateMapVote(counts: number[], myIdx: number, info: string): void {
-    counts.forEach((c, i) => {
-      const badge = this.voteCountEls[i];
-      if (!badge) return;
-      badge.textContent = String(c);
-      badge.style.visibility = c > 0 ? "visible" : "hidden";
-    });
-    this.setSelectedMap(myIdx);
-    this.overlaySubtitleEl.textContent = info;
+  /** El color del barrio tinie el tablero. */
+  setTrack(name: string, place: string, accent: string): void {
+    this.write(this.trackEl, `${name} · ${place}`);
+    this.root.parentElement!.style.setProperty("--accent", accent);
   }
 
   setLap(lap: number, total: number): void {
-    this.lapEl.textContent = `${Math.min(lap, total)}/${total}`;
+    this.write(this.lapEl, `${Math.min(lap, total)}/${total}`);
   }
 
   setTime(text: string): void {
-    this.timeEl.textContent = text;
+    this.write(this.timeEl, text);
   }
 
-  /** Posicion en carrera ("2°/4") o "-" sin rivales. */
+  /** Puesto en la sala ("2/4"), o null si se corre solo. */
   setPos(text: string | null): void {
-    this.posEl.textContent = text ?? "-";
+    this.posBox.hidden = text === null;
+    if (text !== null) this.write(this.posEl, text);
   }
 
-  setTrackName(name: string): void {
-    this.trackEl.textContent = name;
+  /** Contra que se corre: el record propio, abajo del cronometro. */
+  setReference(text: string): void {
+    this.write(this.refEl, text);
   }
 
-  showCountdown(text: string, accent: string): void {
-    // Se llama en cada frame: solo reinicia la animacion si el texto cambio.
-    if (this.countdownEl.textContent === text && !this.countdownEl.classList.contains("hidden")) {
-      return;
-    }
+  /** Diferencia contra el fantasma al cerrar un sector; se va sola. */
+  showDelta(ms: number): void {
+    const s = Math.abs(ms) / 1000;
+    const ahead = ms < 5;
+    const text = s < 0.005 ? "Igual que tu mejor" : `${ahead ? "-" : "+"}${s.toFixed(2)} ${ahead ? "ganás" : "perdés"}`;
+    this.write(this.deltaEl, text);
+    this.deltaEl.classList.toggle("is-ahead", ahead);
+    this.deltaEl.hidden = false;
+    window.clearTimeout(this.deltaTimer);
+    this.deltaTimer = window.setTimeout(() => (this.deltaEl.hidden = true), 2400);
+  }
+
+  hideDelta(): void {
+    window.clearTimeout(this.deltaTimer);
+    this.deltaEl.hidden = true;
+  }
+
+  setSpeed(kmh: number, hot: boolean): void {
+    this.write(this.speedEl, String(kmh));
+    this.speedEl.classList.toggle("is-hot", hot);
+  }
+
+  /** Barra de carga: tres tramos que se llenan en orden (charge de 0 a 3). */
+  setCharge(charge: number, level: number): void {
+    const key = charge.toFixed(2);
+    if (this.last.get(this.chargeBox) === key) return;
+    this.last.set(this.chargeBox, key);
+    this.chargeEls.forEach((el, i) => el.style.setProperty("--fill", String(Math.max(0, Math.min(1, charge - i)))));
+    this.chargeBox.dataset.level = String(level);
+  }
+
+  /** Cartel corto de estado (rebufo, contramano), o null. */
+  setStatus(text: string | null, alert = false): void {
+    this.statusEl.hidden = text === null;
+    if (text === null) return;
+    this.write(this.statusEl, text);
+    this.statusEl.classList.toggle("is-alert", alert);
+  }
+
+  // ---------- Cuenta regresiva ----------
+
+  /** Devuelve true si el texto cambio (para el blip). Se llama en cada cuadro. */
+  showCountdown(text: string): boolean {
+    if (this.countdownEl.textContent === text && !this.countdownEl.classList.contains("hidden")) return false;
     this.countdownEl.textContent = text;
-    this.countdownEl.style.color = accent;
-    this.countdownEl.classList.remove("hidden");
-    this.countdownEl.classList.remove("pop");
+    this.countdownEl.classList.remove("hidden", "pop");
     void this.countdownEl.offsetWidth;
     this.countdownEl.classList.add("pop");
+    return true;
   }
 
   hideCountdown(): void {
     this.countdownEl.classList.add("hidden");
   }
 
-  showStart(trackName: string, laps: number, bestText: string): void {
-    this.overlayTitleEl.textContent = "NEON DRIFT";
-    this.setStartInfo(trackName, laps, bestText);
-    this.overlayStat1El.textContent = "-";
-    this.overlayButtonEl.textContent = "JUGAR";
-    this.overlayButtonEl.style.display = "";
-    this.statsEl.classList.remove("hidden");
-    this.mapsEl.classList.remove("hidden");
+  // ---------- Circuitos ----------
+
+  private buildChips(tracks: TrackCard[], label: string, votes: boolean, onPick: (idx: number) => void): void {
+    this.mapsEl.innerHTML = `<span class="overlay__maps-label">${label}</span>`;
+    const grid = document.createElement("div");
+    grid.className = "overlay__grid";
+    this.voteEls = [];
+    this.chips = tracks.map((t, i) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.style.setProperty("--chip", t.accent);
+      chip.innerHTML = `
+        <svg viewBox="0 0 100 62" aria-hidden="true"><path class="chip__road" d="${t.d}" /><path class="chip__line" d="${t.d}" /></svg>
+        <span class="chip__name">${t.name}</span><span class="chip__place">${t.place}</span>
+        ${votes ? '<span class="chip__votes" hidden></span>' : ""}`;
+      chip.addEventListener("click", () => onPick(i));
+      if (votes) this.voteEls.push(chip.querySelector<HTMLElement>(".chip__votes")!);
+      grid.append(chip);
+      return chip;
+    });
+    this.mapsEl.append(grid);
+  }
+
+  buildMapSelector(tracks: TrackCard[], onSelect: (idx: number) => void): void {
+    this.buildChips(tracks, "Elegí el circuito", false, onSelect);
+  }
+
+  setSelectedMap(idx: number): void {
+    this.chips.forEach((chip, i) => {
+      chip.classList.toggle("selected", i === idx);
+      chip.setAttribute("aria-pressed", String(i === idx));
+    });
+  }
+
+  /** Votacion de circuito en sala: los mismos circuitos, con contador de votos. */
+  showMapVote(tracks: TrackCard[], onVote: (idx: number) => void): void {
+    this.overlayEl.classList.add("overlay--vote");
+    this.kickerEl.textContent = "Sala";
+    this.titleEl.textContent = "VOTÁ EL CIRCUITO";
+    this.subtitleEl.textContent = "";
+    this.statsEl.hidden = true;
+    this.buttonEl.hidden = true;
+    this.leaderboard.clear();
+    this.howTo.show(false);
+    this.buildChips(tracks, "El más votado gana (si empatan, al azar)", true, onVote);
+    this.openOverlay();
+  }
+
+  updateMapVote(counts: number[], myIdx: number, info: string): void {
+    counts.forEach((c, i) => {
+      const el = this.voteEls[i];
+      if (!el) return;
+      el.hidden = c === 0;
+      this.write(el, c === 1 ? "1 voto" : `${c} votos`);
+    });
+    this.setSelectedMap(myIdx);
+    this.write(this.subtitleEl, info);
+  }
+
+  // ---------- Inicio y llegada ----------
+
+  setCamera(mode: CameraMode): void {
+    this.cameraEl.textContent = mode === "chase" ? "Cámara: sigue al auto" : "Cámara: norte arriba";
+  }
+
+  showStart(info: StartInfo): void {
+    this.titleEl.textContent = "NEON DRIFT";
+    this.overlayEl.classList.remove("overlay--vote", "overlay--end");
+    this.setStartInfo(info);
+    this.timeStatBox.hidden = true;
+    this.buttonEl.textContent = "CORRER";
     this.leaderboard.clear();
     this.howTo.show(true);
-    this.overlayEl.classList.remove("hidden");
+    this.openOverlay();
   }
 
-  /** Refresca circuito elegido: subtitulo + record (sin tocar el resto). */
-  setStartInfo(trackName: string, laps: number, bestText: string): void {
-    this.overlaySubtitleEl.textContent = `Circuito: ${trackName} · ${laps} vueltas. Completá la carrera en el menor tiempo posible.`;
-    this.overlayStat2El.textContent = bestText;
+  /** Cambio de circuito en el menu: solo lo que depende de el. */
+  setStartInfo(info: StartInfo): void {
+    this.kickerEl.textContent = info.place;
+    this.last.delete(this.subtitleEl);
+    this.write(this.subtitleEl, `${info.track}, ${info.laps} vueltas. Bajá tu propio tiempo.`);
+    this.bestStatEl.textContent = info.best;
   }
 
-  showGameOver(timeText: string, bestText: string, isRecord: boolean, allowRetry: boolean): void {
-    this.overlayTitleEl.textContent = "¡META!";
-    this.overlaySubtitleEl.textContent = isRecord
-      ? "¡Nuevo récord personal! Sos una flecha."
-      : "Carrera completada.";
-    this.overlayStat1El.textContent = timeText;
-    this.overlayStat2El.textContent = bestText;
+  showGameOver(time: string, best: string, isRecord: boolean, allowRetry: boolean, track: string): void {
+    this.overlayEl.classList.add("overlay--end");
+    this.kickerEl.textContent = track;
+    this.titleEl.textContent = isRecord ? "¡NUEVO RÉCORD!" : "¡META!";
+    this.last.delete(this.subtitleEl);
+    this.write(this.subtitleEl, isRecord ? "La próxima corrés contra este fantasma." : "Tu mejor carrera sigue siendo el fantasma a vencer.");
+    this.timeStatBox.hidden = false;
+    this.timeStatEl.textContent = time;
+    this.bestStatEl.textContent = best;
     this.howTo.show(false);
-    this.overlayButtonEl.textContent = "OTRA CARRERA";
-    this.overlayButtonEl.style.display = allowRetry ? "" : "none";
-    this.statsEl.classList.remove("hidden");
-    this.overlayEl.classList.remove("hidden");
+    this.buttonEl.textContent = "OTRA CARRERA";
+    this.buttonEl.hidden = !allowRetry;
+    this.openOverlay();
   }
 
-  /** Ranking global por circuito con envio del puntaje recien logrado. */
   showRanking(gameId: string, score: number, variant?: string): void {
     void this.leaderboard.render(gameId, { score, variant });
   }
 
-  /** Ranking global por circuito en solo lectura (al ojear otro circuito). */
   showRankingReadonly(gameId: string, variant: string): void {
     void this.leaderboard.render(gameId, { variant });
   }
 
+  private openOverlay(): void {
+    this.overlayEl.classList.remove("hidden");
+    this.overlayEl.scrollTop = 0;
+    this.root.classList.add("hud--idle");
+  }
+
   hideOverlay(): void {
     this.overlayEl.classList.add("hidden");
+    this.root.classList.remove("hud--idle");
+    // Un boton enfocado recibe el Espacio del derrape como clic al soltarlo.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 }

@@ -111,7 +111,7 @@ export class Game {
     this.hud.hideOverlay();
     this.hud.clearBoard();
     this.hud.updateScore(0);
-    this.hud.setStatus("");
+    this.hud.setStatus(null);
     this.hud.showCountdown(COUNTDOWN_LABELS[0]);
   }
 
@@ -128,7 +128,7 @@ export class Game {
     this.state = "showing";
     this.inputIndex = 0;
     this.hud.setInputEnabled(false);
-    this.hud.setStatus("MEMORIZA");
+    this.hud.setStatus("Mirá y memorizá", "watch");
 
     // La secuencia se acelera a medida que crece, subiendo la tension.
     const step = Math.max(MIN_STEP_MS, BASE_STEP_MS - (this.sequence.length - 1) * STEP_DECAY_MS);
@@ -145,12 +145,13 @@ export class Game {
       this.state = "input";
       this.inputIndex = 0;
       this.hud.setInputEnabled(true);
-      this.hud.setStatus("TU TURNO");
+      this.hud.setStatus("Tu turno", "turn");
     }, START_DELAY_MS + this.sequence.length * step);
   }
 
   private handlePad = (index: number): void => {
     if (this.state !== "input") return;
+    SoundEffects.playClick();
 
     const expected = this.sequence[this.inputIndex];
     if (index !== expected) {
@@ -168,7 +169,7 @@ export class Game {
       this.hud.updateScore(this.score);
       this.state = "showing";
       this.hud.setInputEnabled(false);
-      this.hud.setStatus("");
+      this.hud.setStatus(null);
       this.schedule(() => this.nextRound(), ROUND_GAP_MS);
     }
   };
@@ -177,7 +178,7 @@ export class Game {
     this.cancelPending();
     this.state = "gameOver";
     this.hud.setInputEnabled(false);
-    this.hud.setStatus("");
+    this.hud.setStatus("Era el que titila", "fail");
     SoundEffects.playWrong();
     this.hud.revealMistake(correct, pressed);
 
@@ -195,6 +196,7 @@ export class Game {
       this.menuVisible = true;
       SoundEffects.playGameOver();
       this.hud.clearBoard();
+      this.hud.setStatus(null);
       this.hud.showGameOver(this.score, isNewBest, this.best!, this.room !== null);
 
       if (this.room) this.room.reportScore(this.score);

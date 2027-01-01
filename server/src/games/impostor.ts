@@ -3,6 +3,7 @@ import { GameRoom, registerGame, type RoomSim } from "../rooms.js";
 import { clueRevealsWord, isCorrectGuess, pickWord, sameClue } from "../words-impostor.js";
 import type {
   ImClue,
+  ImGameover,
   ImOutcome,
   ImOutcomeKind,
   ImPhase,
@@ -115,6 +116,10 @@ class ImpostorSim implements RoomSim {
   private impostors = new Set<string>();
   /** Cuantas veces fue impostor cada jugador en el partido (reparto parejo del rol). */
   private readonly impostorTimes = new Map<string, number>();
+  /** Desempate 1: rondas en que el jugador, siendo inocente, voto a un impostor. */
+  private readonly sawTimes = new Map<string, number>();
+  /** Desempate 2 (menos es mejor): veces que lo descubrieron siendo impostor y no adivino. */
+  private readonly caughtTimes = new Map<string, number>();
 
   /** Orden de turnos de la ronda (barajado) y puntero al turno actual. */
   private turnOrder: string[] = [];
@@ -268,6 +273,8 @@ class ImpostorSim implements RoomSim {
     for (const n of this.seats) {
       this.totals.set(n, 0);
       this.impostorTimes.set(n, 0);
+      this.sawTimes.set(n, 0);
+      this.caughtTimes.set(n, 0);
     }
     this.roundIndex = 0;
     this.startRound();
@@ -394,6 +401,11 @@ class ImpostorSim implements RoomSim {
     }
     for (const n of votedRight) roundPts.set(n, (roundPts.get(n) ?? 0) + CORRECT_VOTE_BONUS);
     for (const [n, pts] of roundPts) this.totals.set(n, (this.totals.get(n) ?? 0) + pts);
+    // Para el desempate del final (ver `gameoverPayload`).
+    for (const n of votedRight) this.sawTimes.set(n, (this.sawTimes.get(n) ?? 0) + 1);
+    if (kind === "impostor-caught" && this.accused !== null) {
+      this.caughtTimes.set(this.accused, (this.caughtTimes.get(this.accused) ?? 0) + 1);
+    }
 
     this.outcome = {
       kind,
@@ -557,16 +569,29 @@ class ImpostorSim implements RoomSim {
     this.room.broadcast("im:state", state);
   }
 
-  private gameoverPayload() {
+  /**
+   * Ranking final. Con 3 rondas y 0-4 puntos por ronda los empates en el total eran
+   * moneda corriente, asi que se desempata (issue #163), en este orden:
+   *  1. mas puntos;
+   *  2. mas veces "lo vio" (voto a un impostor siendo inocente): premia deducir;
+   *  3. menos veces descubierto como impostor sin adivinar: premia engañar.
+   * Si siguen iguales en las tres, comparten puesto (1, 1, 3): no hay un criterio justo
+   * mas, y sortear le regalaria una victoria del ranking global a uno de los dos.
+   */
+  private gameoverPayload(): ImGameover {
     const total = (n: string) => this.totals.get(n) ?? 0;
-    const ranked = [...this.seats].sort((a, b) => total(b) - total(a));
-    // Puestos compartidos en el empate (1, 1, 3): con el puesto por indice, dos jugadores
-    // con el mismo total se llevaban distinto puntaje de sala segun el orden del roster.
+    const saw = (n: string) => this.sawTimes.get(n) ?? 0;
+    const caught = (n: string) => this.caughtTimes.get(n) ?? 0;
+    /** <0 si `a` va antes que `b`. */
+    const cmp = (a: string, b: string) => total(b) - total(a) || saw(b) - saw(a) || caught(a) - caught(b);
+    const ranked = [...this.seats].sort(cmp);
     return {
       ranking: ranked.map((nickname) => ({
         nickname,
-        place: 1 + ranked.filter((n) => total(n) > total(nickname)).length,
+        place: 1 + ranked.filter((n) => cmp(n, nickname) < 0).length,
         total: total(nickname),
+        saw: saw(nickname),
+        caught: caught(nickname),
       })),
     };
   }

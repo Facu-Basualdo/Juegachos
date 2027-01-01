@@ -59,22 +59,28 @@ export class SoundEffects {
     osc.stop(now + 0.05);
   }
 
-  /** Sharp "go" beep the instant the card turns green. */
+  /**
+   * Bocina de largada, en el mismo cuadro del verde. El ataque es el de siempre (10 ms
+   * sobre 880 Hz): el segundo armonico solo le cambia el timbre.
+   */
   static playGo(): void {
-    tone(880, "sine", 0.16, 0.12);
+    tone(880, "sine", 0.14, 0.14);
+    tone(1760, "triangle", 0.04, 0.12);
   }
 
-  /** Crisp confirmation when the reaction is registered. */
+  /** El cronometraje clava el tiempo: un golpe seco de rele y su nota. */
   static playReaction(): void {
-    tone(1174.66, "triangle", 0.14, 0.14);
+    tone(1174.66, "triangle", 0.13, 0.16);
+    tone(320, "square", 0.05, 0.03, 120);
   }
 
-  /** Low buzz on an early (foul) click. */
+  /** Chicharra de salida en falso. */
   static playFoul(): void {
-    tone(150, "sawtooth", 0.14, 0.25, 75);
+    tone(150, "sawtooth", 0.12, 0.3, 75);
+    tone(157, "square", 0.05, 0.3, 79);
   }
 
-  /** Rising two-note flourish on the final results screen. */
+  /** Dos notas que suben al mostrar la planilla. */
   static playFinish(): void {
     tone(659.25, "sine", 0.13, 0.18);
     setTimeout(() => tone(987.77, "sine", 0.13, 0.28), 130);

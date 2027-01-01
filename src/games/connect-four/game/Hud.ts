@@ -1,126 +1,110 @@
 import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
-import { COLS, ROWS, SIZE, idx, type Cell } from "./logic";
+import { BoardView } from "./BoardView";
+import { RESULT_HOLD_MS } from "./constants";
+import { discCanvas, titleCanvas } from "./disc";
+import { COLS, type Cell, type Player } from "./logic";
+import { SoundEffects } from "./SoundEffects";
 
-/** Colores por jugador (mismo orden que las fichas y el marcador de la sala). */
-const PLAYER_COLORS = ["#22d3ee", "#f472b6"];
+/** Tipografia del titulo de la caja (la misma pila que `--toy-display` en el CSS). */
+const TITLE_FONT = 'ui-rounded, "Arial Rounded MT Bold", "Arial Black", "Trebuchet MS", system-ui, sans-serif';
+
+/** Ancho desde el que los carteles entran al costado del boton "menu". */
+const WIDE = 900;
 
 export interface RenderOptions {
   /** Linea ganadora a resaltar, o null. */
   winningLine?: readonly number[] | null;
+  /** Segundos que se mira el tablero terminado antes de que se abra la traba. */
+  releaseAfter?: number;
 }
 
 /** Entrada del marcador por jugador (modo sala). */
 export interface PlayerPanelEntry {
   player: string;
-  markLabel: string;
   colorIdx: number;
   isTurn: boolean;
   isMe: boolean;
 }
 
+function el(tag: string, className: string): HTMLDivElement {
+  const node = document.createElement(tag) as HTMLDivElement;
+  node.className = className;
+  return node;
+}
+
+/** DOM del juego: carteles, botones de columna y pantallas. El tablero lo dibuja `BoardView`. */
 export class Hud {
   private readonly container: HTMLElement;
   private readonly leaderboard = new LeaderboardPanel();
+  private readonly view = new BoardView({
+    land: (player, speed) => SoundEffects.playLand(player, speed),
+    table: (player, speed) => SoundEffects.playTable(player, speed),
+    release: () => SoundEffects.playRelease(),
+  });
 
-  private hudBar!: HTMLDivElement;
-  private scoreEl!: HTMLDivElement;
-  private statusEl!: HTMLDivElement;
-  private bestEl!: HTMLDivElement;
+  private readonly hudBar = el("div", "hud-bar hidden");
+  private readonly scoreEl = el("div", "hud-bar__score");
+  private readonly statusEl = el("div", "hud-bar__status");
+  private readonly statusText = el("span", "hud-bar__status-text");
+  private readonly bestEl = el("div", "hud-bar__best");
 
-  private playersPanel!: HTMLDivElement;
-  private boardEl!: HTMLDivElement;
+  private readonly playersPanel = el("div", "players-panel hidden");
+  private readonly boardEl = el("div", "c4-board is-locked");
   private readonly columns: HTMLButtonElement[] = [];
-  private readonly cells: HTMLDivElement[] = [];
-  private readonly discs: HTMLDivElement[] = [];
 
-  private overlayEl!: HTMLDivElement;
-  private titleEl!: HTMLDivElement;
-  private subtitleEl!: HTMLDivElement;
-  private scoreLineEl!: HTMLDivElement;
-  private hintEl!: HTMLDivElement;
+  private readonly overlayEl = el("div", "overlay");
+  private readonly titleEl = el("div", "overlay__title");
+  private readonly subtitleEl = el("div", "overlay__subtitle");
+  private readonly scoreLineEl = el("div", "overlay__score");
+  private readonly hintEl = el("div", "overlay__hint");
+  private readonly countdownEl = el("div", "countdown");
 
-  private countdownEl!: HTMLDivElement;
-
-  /** Ultimo tablero dibujado (para calcular donde caeria el disco fantasma). */
-  private currentCells: Cell[] = new Array<Cell>(SIZE).fill(null);
-  /** Color del disco fantasma segun de quien es el turno, o null si no es el mio. */
-  private previewColor: number | null = null;
-  private hoverCol: number | null = null;
+  private roomMode = false;
+  /** Lo que llego mientras se retiene un resultado (lo ultimo de cada tipo), o null. */
+  private held: Map<string, () => void> | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
+    // Las fichas del DOM (titulo, carteles, cuenta) salen del mismo dibujo que las del tablero.
+    for (const p of [0, 1] as const) {
+      container.style.setProperty(`--disc-${p}`, `url(${discCanvas(p, 30, 2).toDataURL()})`);
+      container.style.setProperty(`--blank-${p}`, `url(${discCanvas(p, 110, 2, true).toDataURL()})`);
+    }
     this.buildMarkup();
+    window.addEventListener("resize", this.layout);
+    this.layout();
   }
 
   private buildMarkup(): void {
-    this.hudBar = document.createElement("div");
-    this.hudBar.className = "hud-bar hidden";
-
-    this.scoreEl = document.createElement("div");
-    this.scoreEl.className = "hud-bar__score";
-
-    this.statusEl = document.createElement("div");
-    this.statusEl.className = "hud-bar__status";
-
-    this.bestEl = document.createElement("div");
-    this.bestEl.className = "hud-bar__best";
-
+    this.statusEl.append(el("span", "hud-bar__disc"), this.statusText);
+    this.statusEl.setAttribute("role", "status");
     this.hudBar.append(this.scoreEl, this.statusEl, this.bestEl);
 
-    this.playersPanel = document.createElement("div");
-    this.playersPanel.className = "players-panel hidden";
-
-    this.boardEl = document.createElement("div");
-    this.boardEl.className = "c4-board is-locked";
     for (let c = 0; c < COLS; c++) {
       const column = document.createElement("button");
       column.type = "button";
       column.className = "c4-col";
       column.dataset.col = String(c);
-
-      for (let r = 0; r < ROWS; r++) {
-        const cell = document.createElement("div");
-        cell.className = "c4-cell";
-
-        const disc = document.createElement("div");
-        disc.className = "c4-disc";
-        cell.append(disc);
-
-        this.cells[idx(r, c)] = cell;
-        this.discs[idx(r, c)] = disc;
-        column.append(cell);
-      }
-
+      column.setAttribute("aria-label", `Columna ${c + 1}`);
       this.columns.push(column);
       this.boardEl.append(column);
     }
 
-    this.overlayEl = document.createElement("div");
-    this.overlayEl.className = "overlay";
-
-    this.titleEl = document.createElement("div");
-    this.titleEl.className = "overlay__title";
-
-    this.subtitleEl = document.createElement("div");
-    this.subtitleEl.className = "overlay__subtitle";
-
-    this.scoreLineEl = document.createElement("div");
-    this.scoreLineEl.className = "overlay__score";
-
-    this.hintEl = document.createElement("div");
-    this.hintEl.className = "overlay__hint";
-
-    this.overlayEl.append(this.titleEl, this.subtitleEl, this.scoreLineEl, this.hintEl);
-    this.leaderboard.mount(this.overlayEl);
+    const lid = el("div", "overlay__lid");
+    lid.append(this.titleEl);
+    const body = el("div", "overlay__body");
+    body.append(this.subtitleEl, this.scoreLineEl, this.hintEl);
+    this.leaderboard.mount(body);
     // Como se juega con iconos (el howTo del meta.ts): solo en la pantalla de inicio.
     new HowToPanel("connect-four").follow(this.leaderboard);
     this.leaderboard.clear();
-
-    this.countdownEl = document.createElement("div");
-    this.countdownEl.className = "countdown";
+    const box = el("div", "overlay__box");
+    box.append(lid, body);
+    this.overlayEl.append(box);
 
     this.container.append(
+      this.view.canvas,
       this.boardEl,
       this.hudBar,
       this.playersPanel,
@@ -128,6 +112,22 @@ export class Hud {
       this.countdownEl,
     );
   }
+
+  /** Reparte la pantalla entre los carteles y el juguete, y calza los botones encima. */
+  private readonly layout = (): void => {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w === 0 || h === 0) return;
+    // En monitores grandes los carteles van un 30% mas grandes (ver style.css).
+    const big = w >= 1600 && h >= 950 ? 1.3 : 1;
+    const top = (w < WIDE ? 102 : this.roomMode ? 98 : 70) * big;
+    const L = this.view.resize(w, h, top, this.roomMode ? 54 * big : w < WIDE ? 6 : 34);
+    const y = L.y - L.c;
+    this.boardEl.style.left = `${L.x}px`;
+    this.boardEl.style.top = `${y}px`;
+    this.boardEl.style.width = `${L.pw}px`;
+    this.boardEl.style.height = `${L.baseY + L.baseH - y}px`;
+  };
 
   get overlay(): HTMLDivElement {
     return this.overlayEl;
@@ -140,152 +140,112 @@ export class Hud {
         e.preventDefault();
         onPress(c);
       });
-      column.addEventListener("pointerenter", () => {
-        this.hoverCol = c;
-        this.updateGhost();
-      });
-      column.addEventListener("pointerleave", () => {
-        if (this.hoverCol === c) this.hoverCol = null;
-        this.updateGhost();
-      });
+      column.addEventListener("pointerenter", () => this.view.setHover(c));
+      column.addEventListener("pointerleave", () => this.view.setHover(null));
     });
+  }
+
+  /**
+   * Deja el tablero terminado y sus carteles a la vista un momento: lo que se dibuje
+   * despues (la proxima mesa para mirar) espera. No frena la logica de la sala.
+   */
+  holdResult(): void {
+    if (this.held) return;
+    this.held = new Map();
+    window.setTimeout(() => {
+      const queue = this.held!;
+      this.held = null;
+      queue.forEach((paint) => paint());
+    }, RESULT_HOLD_MS);
+  }
+
+  /** True si hay un resultado retenido: `paint` queda para despues. */
+  private later(key: string, paint: () => void): boolean {
+    this.held?.set(key, paint);
+    return this.held !== null;
   }
 
   // ---------- Tablero ----------
 
   /** Dibuja el estado actual del tablero (fichas + linea ganadora). */
   renderBoard(cells: Cell[], opts: RenderOptions = {}): void {
-    this.currentCells = cells;
-    const win = opts.winningLine ?? null;
-
-    cells.forEach((owner, i) => {
-      const cell = this.cells[i];
-      const disc = this.discs[i];
-
-      cell.classList.toggle("is-empty", owner === null);
-      cell.classList.toggle("is-p0", owner === 0);
-      cell.classList.toggle("is-p1", owner === 1);
-      cell.classList.toggle("is-win", win !== null && win.includes(i));
-
-      // Anima la caida solo cuando la casilla pasa de vacia a ocupada.
-      const key = owner === null ? "" : String(owner);
-      if (disc.dataset.owner !== key) {
-        const isDrop = disc.dataset.owner === "" && owner !== null;
-        disc.dataset.owner = key;
-        disc.classList.remove("is-ghost");
-        if (isDrop) {
-          disc.classList.remove("is-drop");
-          void disc.offsetWidth; // reinicia la animacion
-          disc.classList.add("is-drop");
-        }
-      }
-    });
-
-    this.updateGhost();
+    if (this.later("board", () => this.renderBoard(cells, opts))) return;
+    this.view.show(cells, opts.winningLine ?? null, opts.releaseAfter ?? 1);
   }
 
   /** Habilita o bloquea los clics del tablero (bloqueado fuera del turno propio). */
   setInteractive(enabled: boolean): void {
     this.boardEl.classList.toggle("is-locked", !enabled);
-    if (!enabled) {
-      this.hoverCol = null;
-      this.updateGhost();
-    }
   }
 
-  /** Color del disco fantasma de previsualizacion (el del jugador que puede soltar), o null. */
+  /** Jugador cuya ficha fantasma se muestra sobre la columna elegida, o null. */
   setPreviewColor(colorIdx: number | null): void {
-    this.previewColor = colorIdx;
-    this.updateGhost();
+    this.view.setPreview(colorIdx as Player | null);
   }
 
-  /** Fila (0 = arriba) donde caeria una ficha en `col` segun el tablero dibujado. */
-  private landingRow(col: number): number | null {
-    for (let r = ROWS - 1; r >= 0; r--) {
-      if (this.currentCells[idx(r, col)] === null) return r;
-    }
-    return null;
-  }
-
-  /** Muestra/oculta el disco translucido en la casilla donde caeria la ficha. */
-  private updateGhost(): void {
-    for (const disc of this.discs) {
-      if (disc.dataset.owner === "") disc.classList.remove("is-ghost");
-    }
-    if (this.previewColor === null || this.hoverCol === null) return;
-    const row = this.landingRow(this.hoverCol);
-    if (row === null) return;
-    const disc = this.discs[idx(row, this.hoverCol)];
-    disc.style.setProperty("--ghost-color", PLAYER_COLORS[this.previewColor % PLAYER_COLORS.length]);
-    disc.classList.add("is-ghost");
-  }
-
-  // ---------- HUD superior ----------
+  // ---------- Carteles ----------
 
   setScore(text: string): void {
+    if (this.later("score", () => this.setScore(text))) return;
     this.scoreEl.textContent = text;
   }
 
-  setStatus(text: string, mine = false): void {
-    this.statusEl.textContent = text;
+  /** `player` pone su ficha al lado del texto: de quien es el turno (o quien gano). */
+  setStatus(text: string, mine = false, player: Player | null = null): void {
+    if (this.later("status", () => this.setStatus(text, mine, player))) return;
+    this.statusText.textContent = text;
     this.statusEl.classList.toggle("is-mine", mine);
+    this.statusEl.classList.toggle("is-blank", text === "");
+    if (player === null) delete this.statusEl.dataset.player;
+    else this.statusEl.dataset.player = String(player);
   }
 
   setBest(text: string): void {
+    if (this.later("best", () => this.setBest(text))) return;
     this.bestEl.textContent = text;
   }
 
   // ---------- Marcador de sala ----------
 
   showPlayers(entries: PlayerPanelEntry[] | null): void {
-    if (!entries) {
-      this.playersPanel.classList.add("hidden");
-      return;
-    }
-    this.playersPanel.classList.remove("hidden");
-    this.playersPanel.innerHTML = "";
+    if (this.later("players", () => this.showPlayers(entries))) return;
+    this.playersPanel.classList.toggle("hidden", !entries);
+    if (!entries) return;
+    this.playersPanel.textContent = "";
     for (const entry of entries) {
-      const chip = document.createElement("div");
-      chip.className = "player-chip";
+      const chip = el("div", "player-chip");
       chip.classList.toggle("is-turn", entry.isTurn);
-      chip.style.setProperty(
-        "--player-color",
-        PLAYER_COLORS[entry.colorIdx % PLAYER_COLORS.length],
-      );
-
-      const mark = document.createElement("span");
-      mark.className = "player-chip__mark";
-      mark.textContent = entry.markLabel;
-
-      const name = document.createElement("span");
-      name.className = "player-chip__name";
+      chip.dataset.player = String(entry.colorIdx);
+      const name = el("span", "player-chip__name");
       name.textContent = entry.isMe ? `${entry.player} (vos)` : entry.player;
-
-      chip.append(mark, name);
+      chip.append(el("span", "player-chip__mark"), name);
       this.playersPanel.append(chip);
     }
   }
 
-  // ---------- Overlays ----------
+  // ---------- Pantallas ----------
 
   showStart(best: number | null, roomMode: boolean): void {
+    this.roomMode = roomMode;
+    this.container.classList.toggle("is-room", roomMode);
+    this.layout();
     this.overlayEl.classList.remove("hidden");
     this.hudBar.classList.add("hidden");
     this.playersPanel.classList.add("hidden");
 
-    this.titleEl.textContent = "CONECTA 4";
+    const title = titleCanvas(TITLE_FONT);
+    title.setAttribute("role", "img");
+    title.setAttribute("aria-label", "Conecta 4");
+    this.titleEl.replaceChildren(title);
     this.subtitleEl.textContent = roomMode
-      ? "Solta fichas por turnos y alinea 4 en fila, columna o diagonal antes que tu rival."
-      : "Alinea 4 fichas contra una IA dificil: fila, columna o diagonal. Cada victoria suma a tu racha.";
+      ? "Soltá fichas por turnos y alineá 4 en fila, columna o diagonal antes que tu rival."
+      : "Alineá 4 fichas contra una IA difícil: fila, columna o diagonal. Cada victoria suma a tu racha.";
 
-    if (!roomMode && best !== null) {
-      this.scoreLineEl.style.display = "block";
-      this.scoreLineEl.textContent = `MEJOR RACHA: ${best}`;
-    } else {
-      this.scoreLineEl.style.display = "none";
-    }
+    const showBest = !roomMode && best !== null;
+    this.scoreLineEl.style.display = showBest ? "" : "none";
+    if (showBest) this.setScoreLine("Mejor racha", best);
 
-    this.hintEl.textContent = "presiona ENTER o toca para comenzar";
+    this.hintEl.textContent = "Presioná ENTER o tocá para empezar";
     this.leaderboard.clear();
   }
 
@@ -294,13 +254,21 @@ export class Hud {
     this.overlayEl.classList.remove("hidden");
     this.hudBar.classList.add("hidden");
 
-    this.titleEl.textContent = isNewBest ? "NUEVO RECORD" : "PERDISTE";
-    this.subtitleEl.textContent = "La IA no perdona: cuida las diagonales para llegar mas lejos.";
+    this.titleEl.textContent = isNewBest && streak > 0 ? "¡Nuevo récord!" : "Perdiste";
+    this.subtitleEl.textContent = "La IA no perdona: cuidá las diagonales para llegar más lejos.";
 
-    this.scoreLineEl.style.display = "block";
-    this.scoreLineEl.textContent = `RACHA: ${streak}`;
+    this.scoreLineEl.style.display = "";
+    this.setScoreLine("Racha", streak);
 
-    this.hintEl.textContent = `presiona ENTER o toca para volver a jugar - mejor racha: ${best}`;
+    this.hintEl.textContent = `Mejor racha: ${best}. ENTER o tocá para jugar de nuevo`;
+  }
+
+  private setScoreLine(label: string, value: number): void {
+    const text = el("span", "overlay__score-label");
+    text.textContent = label;
+    const num = el("span", "overlay__score-disc");
+    num.textContent = String(value);
+    this.scoreLineEl.replaceChildren(text, num);
   }
 
   /** Ranking global (mayor racha = mejor) al terminar el modo solo. */
@@ -313,6 +281,7 @@ export class Hud {
     this.hudBar.classList.remove("hidden");
   }
 
+  /** Cada numero de la cuenta es una ficha grande, roja y amarilla por turnos. */
   showCountdown(text: string | null): void {
     if (text === null) {
       this.countdownEl.classList.remove("is-shown");
@@ -320,7 +289,10 @@ export class Hud {
       return;
     }
     if (this.countdownEl.textContent === text) return;
-    this.countdownEl.textContent = text;
+    const disc = el("span", "countdown__disc");
+    disc.dataset.player = text === "2" || text === "YA" ? "1" : "0";
+    disc.textContent = text;
+    this.countdownEl.replaceChildren(disc);
     this.countdownEl.classList.remove("is-shown");
     void this.countdownEl.offsetWidth; // reflow para reiniciar la animacion
     this.countdownEl.classList.add("is-shown");

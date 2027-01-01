@@ -3,7 +3,7 @@ import type { GameEntry } from "../../games";
 export const meta: GameEntry = {
   id: "odd-one-out",
   title: "Odd One Out",
-  description: "Encuentra la ficha con el tono distinto antes de que se acabe el tiempo: la grilla crece y la diferencia se achica.",
+  description: "Encontrá la ficha del tono distinto antes de que se acabe el tiempo: la grilla crece y la diferencia se achica.",
   path: "/games/odd-one-out/",
   controls: "Clic o toque en la ficha del tono distinto.",
   howTo: {
@@ -12,10 +12,9 @@ export const meta: GameEntry = {
       { title: "Elegir", icons: ["click", "tap"] },
     ],
   },
-  accent: "#c084fc",
+  accent: "#c8102e",
   category: "Reflejos",
   order: 120,
   added: "2026-07-03",
   mobile: true,
-
 };

@@ -27,8 +27,10 @@ export interface LocalPirate {
   player: Player;
   color: string;
   alive: boolean;
-  /** Draw the white "this is you" ring (room mode, where others are on-screen). */
+  /** Draw the "VOS" marker (room mode, where others are on-screen). */
   self: boolean;
+  /** Sunk in a room: draw the own wreck faded, like the others see it. */
+  showWreck?: boolean;
 }
 
 /** Deterministic per-seed RNG so decorations stay put between frames. */
@@ -51,6 +53,9 @@ interface Palm {
 export class Renderer {
   private readonly base: HTMLCanvasElement;
   private wave = 0;
+  /** Grows the "VOS" marker when the view is shrunk to fit a small screen, so it
+   * keeps roughly the same on-screen size on a phone as on a monitor. */
+  private markerScale = 1;
 
   constructor() {
     this.base = document.createElement("canvas");
@@ -61,6 +66,11 @@ export class Renderer {
 
   update(dt: number): void {
     this.wave += dt;
+  }
+
+  /** `fit` = on-screen px per view unit (Game's letterbox scale, without dpr). */
+  setViewFit(fit: number): void {
+    this.markerScale = Math.min(2, Math.max(1, 1 / Math.max(fit, 0.01)));
   }
 
   // ---- Static island layer (baked once) -------------------------------------
@@ -242,6 +252,11 @@ export class Renderer {
       this.drawPirate(ctx, local.player.x, local.player.y, local.player.radius, local.player.facing, local.color, {
         self: local.self,
       });
+      if (local.self) this.drawSelfMarker(ctx, local.player.x, local.player.y, local.player.radius);
+    } else if (local.showWreck) {
+      this.drawPirate(ctx, local.player.x, local.player.y, local.player.radius, local.player.facing, local.color, {
+        alive: false,
+      });
     }
 
     particles.draw(ctx);
@@ -346,6 +361,43 @@ export class Renderer {
     ctx.fill();
   }
 
+  /** "VOS" tag with a bobbing chevron above the local pirate (room mode). Drawn
+   * after everyone else so no rival's name tag can cover it. */
+  private drawSelfMarker(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
+    const k = this.markerScale;
+    const bob = Math.sin(this.wave * 4) * 2.5;
+    const tipY = y - radius - 10 + bob;
+
+    ctx.save();
+    // Scale around the tip so a bigger marker still points at the pirate.
+    ctx.translate(x, tipY);
+    ctx.scale(k, k);
+    ctx.translate(-x, -tipY);
+    ctx.lineJoin = "round";
+    // Chevron pointing down at the pirate.
+    ctx.beginPath();
+    ctx.moveTo(x, tipY);
+    ctx.lineTo(x - 8, tipY - 9);
+    ctx.lineTo(x + 8, tipY - 9);
+    ctx.closePath();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#4d2c13";
+    ctx.stroke();
+    ctx.fillStyle = "#f2b134";
+    ctx.fill();
+
+    // Label.
+    ctx.font = "bold 13px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#4d2c13";
+    ctx.strokeText("VOS", x, tipY - 13);
+    ctx.fillStyle = "#fff3d6";
+    ctx.fillText("VOS", x, tipY - 13);
+    ctx.restore();
+  }
+
   private drawPirate(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -372,12 +424,17 @@ export class Renderer {
       ctx.fillText(opts.name, x, y - radius - 8);
     }
 
-    // Self highlight ring so you can pick yourself out of the pack.
+    // Self highlight ring so you can pick yourself out of the pack: a dark
+    // outer line under a pulsing gold one, readable on sand and on the pack.
     if (opts.self) {
-      ctx.strokeStyle = "rgba(255,255,255,0.85)";
-      ctx.lineWidth = 2;
+      const pulse = 0.5 + 0.5 * Math.sin(this.wave * 5);
+      ctx.strokeStyle = "rgba(40,25,15,0.55)";
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(x, y, radius + 4, 0, Math.PI * 2);
+      ctx.arc(x, y, radius + 5 + pulse * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(242,177,52,${0.75 + pulse * 0.25})`;
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
 

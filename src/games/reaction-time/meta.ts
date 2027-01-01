@@ -4,11 +4,11 @@ import type { GameScoring } from "../../shared/scoring-core";
 export const meta: GameEntry = {
   id: "reaction-time",
   title: "Reflex",
-  description: "Pon a prueba tus reflejos en este juego de 5 rondas. El puntaje final es tu tiempo de reacción promedio.",
+  description: "Cinco largadas frente al semáforo: reaccioná apenas se prendan las flechas verdes. El puntaje es tu tiempo de reacción promedio.",
   path: "/games/reaction-time/",
-  controls: "Clic o ENTER apenas cambie el color, lo más rápido que puedas.",
+  controls: "Clic, toque o ENTER apenas se prendan las flechas verdes, lo más rápido que puedas.",
   howTo: {
-    intro: "Esperá a que cambie el color y reaccioná lo más rápido que puedas. Son cinco rondas.",
+    intro: "Esperá las flechas verdes y reaccioná lo más rápido que puedas. Son cinco rondas.",
     actions: [
       { title: "Reaccionar", icons: ["click", "enter", "tap"] },
     ],
