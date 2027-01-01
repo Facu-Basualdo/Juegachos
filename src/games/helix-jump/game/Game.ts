@@ -1,373 +1,315 @@
 import * as THREE from "three";
-import { Ball } from "./Ball";
-import { Tower } from "./Tower";
-import { InputController } from "./InputController";
-import { Hud } from "./Hud";
-import { SoundEffects } from "./SoundEffects";
 import { initRoomMode, type RoomMode } from "../../../shared/room/roomMode";
 import {
-  BACKGROUND_COLOR,
-  BEST_SCORE_KEY,
-  CAM_FOV,
-  CAM_HEIGHT_OFFSET,
-  CAM_BACK,
-  CAM_LOOK_Y_OFFSET,
-  CAM_LERP,
-  LEVEL_SPACING,
+  BALL_DISTANCE,
   BALL_RADIUS,
-  PLATFORM_THICKNESS,
-  COMBO_THRESHOLD,
-  BOUNCE_VELOCITY,
+  BEST_SCORE_KEY,
+  COUNTDOWN_LABELS,
+  COUNTDOWN_STEP,
+  DEATH_PAUSE,
+  FLOORS_AHEAD,
+  MAX_FRAME_DT,
 } from "./constants";
+import { Hud } from "./Hud";
+import { InputController } from "./InputController";
+import { BallView } from "./scene/BallView";
+import { Debris } from "./scene/Debris";
+import { Particles } from "./scene/Particles";
+import { Stage } from "./scene/Stage";
+import { THEMES, levelOf, themeOf } from "./scene/themes";
+import { TowerView } from "./scene/TowerView";
+import { Surface, surfaceAt } from "./sim/floor";
+import { hashSeed } from "./sim/rng";
+import { Simulation, floorTop, type SimListener } from "./sim/Simulation";
+import { SoundEffects } from "./SoundEffects";
 
-type GameState = "ready" | "countdown" | "playing" | "gameover";
+type GameState = "ready" | "countdown" | "playing" | "dying" | "gameover";
 
-const COUNTDOWN_LABELS = ["3", "2", "1", "YA"];
-const COUNTDOWN_STEP = 0.75;
-const MAX_DT = 0.1;
+/** Cada cuantas unidades de caida la estela deja una bolita. */
+const TRAIL_GAP = 0.19;
+const TRAIL_GAP_FIRE = 0.13;
+/** Recien aparecido el game over, un toque de mas no reinicia. */
+const RETRY_DELAY = 0.45;
+const MENU_SHIFT = 0.2;
+const WIDE_LAYOUT = "(min-width: 900px)";
 
-export class Game {
-  private readonly container: HTMLElement;
-  private readonly scene = new THREE.Scene();
-  private readonly camera: THREE.PerspectiveCamera;
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly sun: THREE.DirectionalLight;
-  private readonly sunTarget = new THREE.Object3D();
-
-  private readonly tower = new Tower();
-  private readonly ball = new Ball();
-  private readonly input: InputController;
+/** Junta la simulacion con lo que se ve y se oye, y lleva los estados de la partida. */
+export class Game implements SimListener {
+  private readonly stage: Stage;
+  private readonly tower = new TowerView();
+  private readonly ball = new BallView();
+  private readonly particles = new Particles();
+  private readonly debris = new Debris();
+  private readonly sound = new SoundEffects();
+  private readonly sim: Simulation;
   private readonly hud: Hud;
+  private readonly input: InputController;
   private readonly room: RoomMode | null;
+  private readonly wide = window.matchMedia(WIDE_LAYOUT);
 
-  private readonly lookTarget = new THREE.Vector3();
-
-  // Game state
   private state: GameState = "ready";
-  private score = 0;
-  private best = 0;
-  private deadFor = 0;
-  private highestPassedLevel = -1;
-  private lastBounceLevelIndex = 0;
-  private collisionCooldown = 0; // Prevent multi-colliding in a single bounce
-
-  // Countdown timer
-  private countdownTime = 0;
-  private lastCountdownIndex = -1;
-  
-  // Screen shake
-  private screenShakeTime = 0;
-
-  // Frame timing
+  private stateTime = 0;
+  private idleTime = 0;
+  private best = Number(localStorage.getItem(BEST_SCORE_KEY) ?? 0);
+  private isRecord = false;
+  private countdownIndex = -1;
   private lastTime = performance.now();
+  private trailY = 0;
+  private readonly projected = new THREE.Vector3();
 
   constructor(container: HTMLElement) {
-    this.container = container;
-
-    // 1. Scene Setup
-    const bgColor = new THREE.Color(BACKGROUND_COLOR);
-    this.scene.background = bgColor;
-    this.scene.fog = new THREE.FogExp2(BACKGROUND_COLOR, 0.045);
-
-    // 2. Camera Setup
-    this.camera = new THREE.PerspectiveCamera(
-      CAM_FOV,
-      window.innerWidth / window.innerHeight,
-      0.1,
-      100
+    this.stage = new Stage(container);
+    this.stage.scene.add(
+      this.tower.object,
+      this.ball.object,
+      this.ball.shadow,
+      this.particles.object,
+      this.debris.object,
     );
-    this.camera.position.set(0, CAM_HEIGHT_OFFSET, CAM_BACK);
+    this.sim = new Simulation(this);
+    this.hud = new Hud(container);
+    this.input = new InputController(
+      container,
+      () => this.stage.rig.pixelsPerUnit(),
+      () => this.activate(),
+    );
 
-    // 3. Renderer Setup
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: "high-performance",
+    this.resetRun();
+    this.hud.showStart(this.best);
+    this.stage.rig.setMenuShift(this.menuShift(), true);
+    this.wide.addEventListener("change", () => {
+      if (this.state === "ready" || this.state === "gameover") {
+        this.stage.rig.setMenuShift(this.menuShift(), true);
+      }
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
-    container.appendChild(this.renderer.domElement);
 
-    // 4. Lights Setup
-    // Soft sky light and ground light
-    this.scene.add(new THREE.HemisphereLight(0xcdb4db, 0x221a28, 1.2));
-    
-    // Directional light casting shadows (moves vertically with the ball)
-    this.sun = new THREE.DirectionalLight(0xffffff, 1.8);
-    this.sun.position.set(5, 10, 6);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
-    this.sun.shadow.camera.near = 1;
-    this.sun.shadow.camera.far = 25;
-    this.sun.shadow.camera.left = -5;
-    this.sun.shadow.camera.right = 5;
-    this.sun.shadow.camera.top = 8;
-    this.sun.shadow.camera.bottom = -8;
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.02;
-    this.scene.add(this.sun, this.sunTarget);
-    this.sun.target = this.sunTarget;
-
-    // 5. Add Game Objects
-    this.scene.add(this.tower.object);
-    this.scene.add(this.ball.object);
-    this.scene.add(this.ball.getTrailGroup());
-
-    // 6. Controllers and HUD
-    this.input = new InputController(this.renderer.domElement, () => this.handleActivate());
-    this.hud = new Hud(this.container, () => this.handleActivate());
-
-    this.best = Number(localStorage.getItem(BEST_SCORE_KEY) ?? 0);
-    this.hud.setBest(this.best);
-    this.hud.showStart();
-
-    // 7. Supabase Room Mode
     this.room = initRoomMode("helix-jump", {
-      getScore: () => this.score,
+      getScore: () => this.sim.score,
       onStart: () => this.beginCountdown(),
     });
 
-    // Initial positioning
-    this.updateCamera(1, 0.016);
-    window.addEventListener("resize", this.onResize);
-    
-    // Begin Loop
-    this.renderer.setAnimationLoop(this.tick);
+    const tick = (): void => {
+      requestAnimationFrame(tick);
+      const now = performance.now();
+      const dt = Math.min((now - this.lastTime) / 1000, MAX_FRAME_DT);
+      this.lastTime = now;
+      this.update(dt);
+    };
+    requestAnimationFrame(tick);
   }
 
-  private handleActivate(): void {
-    if (this.state === "playing" || this.state === "countdown") return;
-    if (this.state === "gameover" && (this.room || this.deadFor < 0.6)) return;
-    this.beginCountdown();
+  private menuShift(): number {
+    return this.wide.matches ? MENU_SHIFT : 0;
+  }
+
+  private activate(): void {
+    if (this.state === "ready") this.beginCountdown();
+    else if (this.state === "gameover" && !this.room && this.stateTime > RETRY_DELAY) this.beginCountdown();
+  }
+
+  private setState(state: GameState): void {
+    this.state = state;
+    this.stateTime = 0;
+  }
+
+  /** En una sala todos bajan la misma torre: la semilla es el codigo y la ronda. */
+  private seed(): number {
+    if (this.room) return hashSeed(`${this.room.code}:${this.room.round()}`);
+    return (Math.random() * 0xffffffff) >>> 0;
+  }
+
+  private resetRun(): void {
+    this.sim.reset(this.seed());
+    this.tower.clear();
+    this.particles.clear();
+    this.debris.clear();
+    this.ball.reset(THEMES[0].ball);
+    this.stage.setTheme(THEMES[0], true);
+    this.stage.rig.reset(0);
+    this.trailY = this.sim.y;
   }
 
   private beginCountdown(): void {
-    this.ball.reset();
-    this.tower.reset();
-    this.input.reset();
-    this.score = 0;
-    this.hud.setScore(0);
-    this.highestPassedLevel = -1;
-    this.lastBounceLevelIndex = 0;
-    this.collisionCooldown = 0;
-    this.screenShakeTime = 0;
-
-    this.state = "countdown";
-    this.countdownTime = 0;
-    this.lastCountdownIndex = -1;
-    this.hud.hide();
-    this.hud.showCountdown(COUNTDOWN_LABELS[0]);
+    this.resetRun();
+    this.hud.hideOverlay();
+    this.hud.setScore(0, false);
+    this.hud.setProgress(0);
+    this.hud.setStreak(0, 0);
+    this.stage.rig.setMenuShift(0);
+    this.countdownIndex = -1;
+    this.setState("countdown");
   }
 
-  private updateCountdown(dt: number): void {
-    this.ball.update(dt, "countdown");
-    this.tower.update(dt, 0);
+  // --- Lo que avisa la simulacion ---------------------------------------------
 
-    this.countdownTime += dt;
-    const index = Math.floor(this.countdownTime / COUNTDOWN_STEP);
-    if (index >= COUNTDOWN_LABELS.length) {
-      this.startGame();
-    } else if (index !== this.lastCountdownIndex) {
-      this.lastCountdownIndex = index;
-      SoundEffects.playCountdownTick();
-      this.hud.showCountdown(COUNTDOWN_LABELS[index]);
-    }
+  onBounce(floor: number, ringAngle: number): void {
+    const { ball } = themeOf(floor);
+    this.ball.bounce();
+    this.tower.addSplat(floor, ringAngle, 0.86 + Math.random() * 0.2, ball);
+    this.particles.splash(floorTop(floor) + 0.05, ball, 7, 1.9);
+    if (this.state === "playing") this.sound.bounce();
   }
 
-  private startGame(): void {
-    this.ball.reset();
-    this.input.reset();
-    this.score = 0;
-    this.highestPassedLevel = -1;
-    this.lastBounceLevelIndex = 0;
-    this.collisionCooldown = 0;
-    this.hud.setScore(0);
-    this.hud.hide();
-    this.hud.showCountdown(null);
-    this.state = "playing";
+  onPass(floor: number, points: number, combo: number): void {
+    this.tower.retract(floor);
+    this.scored(points, combo);
+    this.sound.pass(combo);
   }
 
-  private die(): void {
-    this.state = "gameover";
-    this.deadFor = 0;
-    SoundEffects.playDeath();
+  onFire(): void {
+    this.sound.fire();
+  }
 
-    if (this.score > this.best) {
-      this.best = this.score;
+  onBreak(floor: number, points: number, combo: number): void {
+    const spec = this.sim.tower.get(floor);
+    this.debris.shatter(spec, this.tower.ringColor(floor), this.sim.rotation, this.sim.time);
+    this.tower.remove(floor);
+    this.ball.bounce();
+    this.particles.splash(floorTop(floor), this.tower.ringColor(floor), 14, 3.4);
+    this.stage.rig.shake(0.24);
+    this.sound.shatter();
+    this.scored(points, combo);
+  }
+
+  onDeath(floor: number): void {
+    const { ball } = themeOf(floor);
+    this.ball.explode();
+    this.particles.splash(floorTop(floor) + 0.15, ball, 34, 3.6);
+    this.tower.addSplat(floor, -this.sim.rotation, 1.5, ball);
+    this.stage.rig.shake(0.34);
+    this.sound.death();
+    this.setState("dying");
+
+    this.isRecord = this.sim.score > this.best;
+    if (this.isRecord) {
+      this.best = this.sim.score;
       localStorage.setItem(BEST_SCORE_KEY, String(this.best));
-      this.hud.setBest(this.best);
     }
-    this.hud.showGameOver(this.score, this.best);
-
-    if (this.room) {
-      this.room.reportScore(this.score);
-    } else {
-      this.hud.showRanking("helix-jump", this.score);
-    }
+    // En la sala se avisa ya: si la pestana queda de fondo, la pausa no corre.
+    this.room?.reportScore(this.sim.score);
   }
 
-  private readonly tick = (): void => {
-    const now = performance.now();
-    const dt = Math.min((now - this.lastTime) / 1000, MAX_DT);
-    this.lastTime = now;
+  private scored(points: number, combo: number): void {
+    const { sim } = this;
+    this.hud.setScore(sim.score);
+    this.hud.setProgress(sim.next);
 
-    if (this.state === "playing") {
-      this.updatePlaying(dt);
-    } else if (this.state === "countdown") {
-      this.updateCountdown(dt);
-    } else {
-      this.updateIdle(dt);
-    }
+    // Un lado cada vez: en una racha larga los carteles no se pisan.
+    const side = combo % 2 === 0 ? -1 : 1;
+    const p = this.projected.set(side * 1.15, sim.y, BALL_DISTANCE).project(this.stage.rig.camera);
+    const x = ((p.x + 1) / 2) * window.innerWidth;
+    const y = ((1 - p.y) / 2) * window.innerHeight;
+    this.hud.float(`+${points}`, x, y, sim.fire > 0);
 
-    this.updateCamera(this.state === "playing" ? CAM_LERP : 0.05, dt);
-    this.renderer.render(this.scene, this.camera);
-  };
+    // La pelota y el cielo cambian al entrar al nivel: `next` es el piso que viene.
+    if (levelOf(sim.next) !== levelOf(sim.next - 1)) this.levelUp();
+  }
 
-  private updatePlaying(dt: number): void {
-    // 1. Rotate tower based on player input
-    const rotationDelta = this.input.getRotationDelta(dt);
-    if (rotationDelta !== 0) {
-      this.tower.rotate(rotationDelta);
-    }
+  private levelUp(): void {
+    const theme = themeOf(this.sim.next);
+    this.stage.setTheme(theme);
+    this.ball.setColor(theme.ball);
+    this.particles.confetti(this.sim.y - 2, [theme.ball, ...theme.floors, 0xffffff], 44);
+    this.hud.showToast(`NIVEL ${levelOf(this.sim.next) + 1}`);
+    this.sound.levelUp();
+  }
 
-    // 2. Physics & Ball Update
-    this.ball.update(dt, "playing");
+  // --- Cuadro a cuadro ----------------------------------------------------------
 
-    if (this.collisionCooldown > 0) {
-      this.collisionCooldown -= dt;
-    }
+  private update(dt: number): void {
+    const { sim } = this;
+    this.stateTime += dt;
+    let rotation = sim.drawRotation;
+    let y = sim.drawY;
 
-    // 3. Collision Checking (Ball vs Platform Levels)
-    const ballY = this.ball.object.position.y;
-    const ballBottom = ballY - BALL_RADIUS;
-
-    // Find the level index nearest to the ball's bottom
-    const nearestLevelIdx = Math.round(-ballBottom / LEVEL_SPACING);
-    const levelHeight = -nearestLevelIdx * LEVEL_SPACING;
-
-    // We check if the ball is intersecting with the nearest platform level
-    // Platforms have a thickness: [levelHeight, levelHeight + PLATFORM_THICKNESS]
-    // The ball is falling downwards and hits the top surface of the platform
-    const isBallDescending = this.ball.vy <= 0;
-    const isNearTopSurface =
-      ballBottom <= levelHeight + 0.1 &&
-      ballBottom >= levelHeight - PLATFORM_THICKNESS - 0.15;
-
-    if (isBallDescending && isNearTopSurface && nearestLevelIdx >= 0 && this.collisionCooldown <= 0) {
-      // Local angle of the ball's position relative to the tower
-      // Tower cylinder is along XZ, ball is always in front along +Z (angle 270 deg / 1.5 * Math.PI)
-      const localAngle = 1.5 * Math.PI - this.tower.rotationY;
-      const segmentType = this.tower.getSegmentType(nearestLevelIdx, localAngle);
-
-      if (segmentType === "normal" || segmentType === "obstacle") {
-        if (this.ball.isFireball) {
-          // Smash and break right through the platform!
-          this.tower.breakLevel(nearestLevelIdx);
-          SoundEffects.playBreak();
-          this.screenShakeTime = 0.25; // Trigger screen shake
-          
-          this.ball.setFireball(false);
-          this.lastBounceLevelIndex = nearestLevelIdx; // Reset combo origin
-          this.collisionCooldown = 0.2; // Brief cooldown to avoid instant re-trigger
-        } else if (segmentType === "normal") {
-          // Normal bounce
-          this.ball.vy = BOUNCE_VELOCITY;
-          this.ball.bounce();
-          SoundEffects.playBounce();
-          
-          // Reset combo logic
-          this.lastBounceLevelIndex = nearestLevelIdx;
-          this.collisionCooldown = 0.15;
-
-          // Push ball position exactly above the platform to prevent clips
-          this.ball.object.position.y = levelHeight + BALL_RADIUS + 0.05;
-        } else if (segmentType === "obstacle") {
-          // Hit an obstacle -> Death!
-          this.die();
-          return;
-        }
+    switch (this.state) {
+      case "ready": {
+        // De muestra: pica en la largada mientras la torre se hamaca sin llegar al hueco.
+        this.idleTime += dt;
+        const sway = Math.sin(this.idleTime * 0.45) * 1.7;
+        const delta = sway - sim.drawRotation;
+        sim.advance(dt, { direction: 0, takeDrag: () => delta });
+        this.input.takeDrag();
+        rotation = sim.drawRotation;
+        y = sim.drawY;
+        break;
       }
+      case "countdown":
+        this.updateCountdown();
+        // Ya se puede acomodar la torre con el dedo mientras corre la cuenta.
+        if (this.state === "countdown") sim.turnOnly(dt, this.input);
+        rotation = sim.drawRotation;
+        y = sim.y + Math.sin(this.stateTime * 5) * 0.06;
+        break;
+      case "playing":
+        sim.advance(dt, this.input);
+        sim.tower.forgetBefore(sim.next - 2);
+        rotation = sim.drawRotation;
+        y = sim.drawY;
+        this.hud.setStreak(sim.combo, sim.fire);
+        this.emitTrail(y);
+        break;
+      case "dying":
+        if (this.stateTime > DEATH_PAUSE) this.showGameOver();
+        this.input.takeDrag();
+        break;
+      case "gameover":
+        this.input.takeDrag();
+        break;
     }
 
-    // 4. Scoring Logic (Triggers when ball passes through gaps)
-    // If the ball falls past a level index, count score and check fireball combo
-    const currentPassIdx = Math.floor(-ballY / LEVEL_SPACING);
-    if (currentPassIdx > this.highestPassedLevel) {
-      // Calculate how many levels were passed in a single drop
-      const fallDepth = currentPassIdx - this.lastBounceLevelIndex + 1;
-      
-      if (fallDepth > 0) {
-        // Award points (with combo multipliers)
-        const pointsEarned = fallDepth * (fallDepth >= COMBO_THRESHOLD ? 2 : 1);
-        this.score += pointsEarned;
-        this.hud.setScore(this.score);
-
-        // Activate fireball if combo threshold reached
-        if (fallDepth >= COMBO_THRESHOLD) {
-          this.ball.setFireball(true);
-        }
-
-        SoundEffects.playPassLevel(fallDepth);
-      }
-      this.highestPassedLevel = currentPassIdx;
-    }
-
-    // 5. Update Tower crumbling physics
-    this.tower.update(dt, nearestLevelIdx);
+    this.tower.update(dt, sim.tower, sim.next, rotation, sim.drawTime);
+    this.tower.setPillarColor(this.stage.pillarColor);
+    this.ball.update(dt, y, this.state === "countdown" ? 0 : sim.vy, sim.fire > 0, this.landingY(rotation));
+    this.particles.update(dt);
+    this.debris.update(dt);
+    this.stage.render(dt, y);
   }
 
-  private updateIdle(dt: number): void {
-    this.ball.update(dt, this.state);
-    
-    // Smoothly rotate the tower slowly in idle mode for preview
-    this.tower.rotate(0.2 * dt);
-    
-    const nearestLevelIdx = Math.max(0, Math.round(-this.ball.object.position.y / LEVEL_SPACING));
-    this.tower.update(dt, nearestLevelIdx);
+  private updateCountdown(): void {
+    const index = Math.floor(this.stateTime / COUNTDOWN_STEP);
+    if (index >= COUNTDOWN_LABELS.length) {
+      this.hud.showCountdown(null);
+      this.setState("playing");
+      return;
+    }
+    if (index === this.countdownIndex) return;
+    this.countdownIndex = index;
+    this.sound.playCountdownTick();
+    this.hud.showCountdown(COUNTDOWN_LABELS[index]);
+  }
 
-    if (this.state === "gameover") {
-      this.deadFor += dt;
+  private showGameOver(): void {
+    const { score, next } = this.sim;
+    this.setState("gameover");
+    this.stage.rig.setMenuShift(this.menuShift());
+    this.hud.showGameOver(score, this.best, this.isRecord, next, !this.room);
+    if (!this.room) this.hud.showRanking("helix-jump", score);
+  }
+
+  /** Estela por distancia recorrida, no por cuadro: se ve igual a cualquier fps. */
+  private emitTrail(y: number): void {
+    const { sim } = this;
+    if (sim.vy > 0 || (sim.combo === 0 && sim.fire === 0)) {
+      this.trailY = y;
+      return;
+    }
+    const fire = sim.fire > 0;
+    const gap = fire ? TRAIL_GAP_FIRE : TRAIL_GAP;
+    const color = themeOf(sim.next).ball;
+    while (this.trailY - y > gap) {
+      this.trailY -= gap;
+      this.particles.trail(this.trailY + BALL_RADIUS * 0.4, color, fire);
     }
   }
 
-  private updateCamera(lerpFactor: number, dt: number): void {
-    // Target camera Y tracks the ball, positioned slightly above
-    const targetY = this.ball.object.position.y + CAM_HEIGHT_OFFSET;
-    
-    // Smooth vertical camera tracking
-    this.camera.position.y = THREE.MathUtils.lerp(
-      this.camera.position.y,
-      targetY,
-      lerpFactor
-    );
-    
-    this.camera.position.x = 0;
-    this.camera.position.z = CAM_BACK;
-
-    // Apply Screen Shake if active
-    if (this.screenShakeTime > 0) {
-      this.screenShakeTime -= dt;
-      const shakeForce = 0.12;
-      this.camera.position.x += (Math.random() - 0.5) * shakeForce;
-      this.camera.position.y += (Math.random() - 0.5) * shakeForce;
-      this.camera.position.z += (Math.random() - 0.5) * shakeForce;
+  /** Cara de arriba del primer piso macizo que hay justo abajo de la pelota. */
+  private landingY(rotation: number): number | null {
+    const { sim } = this;
+    if (sim.dead) return null;
+    for (let i = sim.next; i < sim.next + FLOORS_AHEAD; i++) {
+      if (surfaceAt(sim.tower.get(i), -rotation, sim.drawTime) !== Surface.Gap) return floorTop(i);
     }
-
-    // Camera look target tracks the ball but offset slightly down
-    this.lookTarget.set(0, this.ball.object.position.y + CAM_LOOK_Y_OFFSET, 0);
-    this.camera.lookAt(this.lookTarget);
-
-    // Light follows the ball's height to keep illumination consistent
-    this.sunTarget.position.set(0, this.ball.object.position.y, 0);
-    this.sun.position.set(5, this.ball.object.position.y + 10, 6);
+    return null;
   }
-
-  private readonly onResize = (): void => {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-  };
 }

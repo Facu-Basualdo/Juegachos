@@ -1,37 +1,65 @@
 # Helix Jump
 
-Juego 3D donde guías una bola rebotadora a través de una torre vertical giratoria de plataformas con huecos y obstáculos. El jugador rota la torre para alinear los huecos con la bola. Si la bola cae a través de múltiples niveles de una vez, entra en un modo "fireball" que destruye la siguiente plataforma.
+La pelota pica sola y el jugador gira la torre para que caiga por los huecos. Tocar púas mata. Cada tres pisos seguidos sin picar se gana una carga de fuego, que rompe el próximo piso que toque (púas incluidas). Torre infinita. Three.js, dirección de arte en [DESIGN.md](DESIGN.md).
 
-## Module layout
+## Módulos
 
-- `main.ts` — entry point, mounts `Game` into `#app`.
-- `game/Game.ts` — owns scene/camera/renderer/lights, vertical camera tracking, the `ready → playing → gameover` state machine and the `setAnimationLoop` tick. Also owns collision detection (ball-to-platform check) and scoring.
-- `game/Ball.ts` — the player sphere: bounce physics, squash & stretch animation, the fireball visual state, and the trailing visual effects.
-- `game/Tower.ts` — the procedural cylinder and platform levels generator, using an extruded shareable geometry for circular sectors, and owns platform-breaking physics.
-- `game/InputController.ts` — pointer drag (touch/mouse) and keyboard input (Arrow keys, A/D, Enter/Space).
-- `game/Hud.ts` — DOM overlay (live score, best score, start / game-over screens).
-- `game/SoundEffects.ts` — synthesized Web Audio effects (bounce, fireball shatter, level pass, death swoop, and countdown blips).
-- `game/constants.ts` — all tunable values (layout, speeds, colors, dimensions). **Tune here first.**
+- `game/Game.ts` — junta todo: estados (`ready → countdown → playing → dying → gameover`), eventos de la simulación (`SimListener`) → dibujo, sonido y HUD.
+- `game/constants.ts` — todos los números. **Ajustar acá primero.**
+- `game/sim/` — la partida, **sin Three.js** (se puede correr en Node):
+  - `Simulation.ts` — paso fijo, colisión continua, racha, fuego, puntaje.
+  - `TowerGenerator.ts` — arma los pisos por patrones con PRNG sembrado.
+  - `floor.ts` — qué es un piso (`FloorSpec`: huecos, púas, giro) y qué hay en un ángulo (`surfaceAt`).
+  - `rng.ts` — mulberry32 y `hashSeed`.
+- `game/scene/` — el dibujo: `Stage` (renderer, luces, cielo), `CameraRig`, `TowerView`, `geometry` (arcos y púas por código), `BallView`, `Splats` (manchas), `Particles` (gotas, estela, llamas, papelitos), `Debris` (pedazos), `Backdrop`, `Toys`, `themes` (colores por nivel).
+- `game/InputController.ts`, `game/Hud.ts`, `game/toyText.ts` (letras gordas en SVG), `game/SoundEffects.ts`, `game/ease.ts`.
 
-## How the physics and collisions work
+## Simulación
 
-**The ball only moves vertically.** Its X and Z are locked at `(0, 1.45)` relative to the tower. The player rotates the tower around its Y axis, which rotates the platforms relative to the ball.
+**Paso fijo de 1/120 s con acumulador.** `advance(dt, input)` corre los pasos que entren; el dibujo interpola entre los dos últimos (`drawY`, `drawTime`). El mismo guión de teclas da la misma partida, bit a bit, a 20 o a 165 fps.
 
-**Collision detection.** When the ball falls and passes a platform level's Y boundary, we map the tower's rotation to local space to find which segment index is currently beneath the ball. Formula: `(1.5 * Math.PI - towerRotation) % 2*PI` mapped to `SEGMENTS_PER_LEVEL` (12 segments).
-- If the segment is "empty": the ball continues falling, triggering the combo counter.
-- If the segment is "normal": the ball bounces, unless in fireball mode, where it breaks the platform level instead and continues falling.
-- If the segment is "obstacle": game over, unless in fireball mode, which breaks it.
+**Colisión continua.** La pelota tiene un solo `next` (el próximo piso). En cada paso se calcula el instante exacto en que cruza su plano, con el giro y el reloj de ese instante; se resuelve (pasa, pica, rompe o muere) y se sigue con lo que queda del paso. Los pisos se resuelven en orden y es imposible saltearse uno. No hay enfriamientos ni ventanas de tolerancia: no volver a ponerlos.
 
-**Fireball Combo.** Passing 3 or more levels in a single fall triggers fireball mode. The ball turns orange/red with a thick trail, and breaks the next platform it hits.
+**Ángulos.** 0 es el frente (+Z) y crece hacia +X, igual que `rotation.y`. La pelota está siempre en el 0 del mundo, o sea en `-rotacion` de la torre. Un anillo que gira suma su `ringOffset`.
 
-## Non-obvious decisions
+**Fuego.** Carga en cada múltiplo de 3 de la racha (máximo 3 guardadas). Romper suma a la racha. Al gastar la última, la pelota pega un saltito (`BREAK_HOP_VELOCITY`) y la racha vuelve a cero: sin ese salto caía a 18 u/s sobre un piso que no se había llegado a ver.
 
-**Camera & Light Follow.** To prevent shadows from clipping and keep ambient lighting consistent, the directional light target, shadow camera bounds, and light position slide vertically in sync with the ball's Y height.
+**Puntaje.** Un piso vale su puesto en la racha: 1, 2, 3… con tope en 10 (`MAX_FLOOR_POINTS`).
 
-**Extruded Beveled Geometry.** Platform segments are drawn as a 2D shape (a circular sector with a hole) and then extruded with a bevel using `THREE.ExtrudeGeometry`, which is rotated flat onto the XZ plane. This is shared between all segments and levels to minimize memory allocation.
+**Ritmo.** El reloj del juego se acelera con la profundidad hasta +40% (`PACE_GAIN`), sin tocar la velocidad del control.
 
-**Shatter Simulation.** When a level breaks, its individual segment meshes are detached from the level group and animated with independent radial outward velocities, gravity, and randomized rotation. They fade out and are destroyed after 1.2 seconds.
+**Borde de las púas.** Matan un poco menos de lo que se ven (`DANGER_FORGIVENESS`).
 
-## Room mode (multiplayer)
+## Generador
 
-Wired to the shared party mode: the constructor calls `initRoomMode("helix-jump", { getScore: () => this.score })`. With `?room=` in the URL the game-over reports the score to the room instead of the global ranking, and the restart input is blocked (one run per round). Without the param nothing changes.
+Tandas de pisos: `simple`, `tubo` (huecos alineados, para la racha), `escalera`, `zigzag`, `barrido` (púas que van y vienen), `giro` (anillo que rota), `ruleta` (rota con púas, desde el piso 55), y un `respiro` ancho y sin púas al empezar cada nivel (10 pisos). `difficulty(n) = n / (n + 62)` mueve ancho de huecos, cantidad y ancho de púas, velocidades y pesos; no llega nunca al tope.
+
+Garantías (si se agrega un patrón, tiene que respetarlas; probadas sobre 120.000 pisos):
+- hueco de 2 celdas (30°) como mínimo;
+- la **zona de llegada** (abajo del hueco anterior) no tiene púas ni la cruza una móvil;
+- debajo de un anillo que gira no hay púas;
+- una tira de púas mide 45° como mucho.
+
+La excepción a la zona de llegada es la `ruleta`, que gira entera: por eso viene después de un cambio de carril, gira despacio y tiene una o dos tiras.
+
+## Cámara y vista
+
+- `CameraRig` sigue un ancla que es **el punto más bajo** que tocó la pelota: sólo baja, y picando en el mismo piso no se mueve nada. En el celu parado se aleja hasta que entran `CAM_MIN_WIDTH` unidades.
+- En pantallas de 900 px o más, el menú va a la izquierda y la torre se corre a la derecha (`setMenuShift`, con `setViewOffset`).
+- El pilar mide 48 y se corre de a múltiplos del período de sus rayas: no termina nunca ni se nota el salto. Las geometrías de arco se cachean por ancho (unas 20 en total, medido hasta el piso 1500).
+- El sol baja de a pisos enteros; siguiéndolo de forma continua el borde de las sombras hierve. La pelota no proyecta sombra real: `BallView.shadow` marca dónde va a caer, también a través de los huecos.
+- Las púas son la única masa oscura de la escena y tienen pinchos arriba y en el canto. Ningún adorno puede usar ese color ni ser puntudo.
+- Las manchas cuelgan del anillo que picaron y se achican cerca de un hueco para no quedar en el aire.
+- El cielo escribe el color directo (sin tone mapping): los hex de `themes.ts` son los que se ven.
+
+## Control
+
+Arrastre medido contra el tamaño real de la torre en pantalla (`pixelsPerUnit`): `DRAG_GAIN = 1` sería la torre pegada al dedo, se usa 1.55 para dar media vuelta sin cruzar el celu. Se dibuja en el mismo cuadro y a la física se le reparte entre los pasos. Las teclas arrancan despacio (`KEY_START_SPEED`) y llegan al máximo en unos 80 ms, así un toque corto sirve para acomodar. Se puede girar durante la cuenta regresiva.
+
+## Sala
+
+`initRoomMode("helix-jump", …)`. La semilla sale del código y la ronda: **todos bajan la misma torre**. Se reporta en el instante de la muerte (no después de la pausa de la explosión), una sola partida por ronda. Quieta, la pelota pica para siempre en la largada: `roomTimeLimitSec: 180` en `meta.ts` es lo que cierra la ronda.
+
+## Ranking
+
+Temporada `"2"` en `meta.ts` y clave local `mg:helix-jump:best:2`: las marcas de la versión vieja no se comparan.

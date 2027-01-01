@@ -1,8 +1,23 @@
 import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
+import type { Layout } from "./Layout";
+import { STAGES } from "./stages";
 
+function el(className: string, parent?: HTMLElement): HTMLDivElement {
+  const e = document.createElement("div");
+  e.className = className;
+  parent?.append(e);
+  return e;
+}
+
+/** Capa DOM: pantallas de inicio y fin, cuenta regresiva y la plaqueta de la complicacion en juego. */
 export class Hud {
-  private readonly scoreEl: HTMLDivElement;
+  private readonly root: HTMLElement;
+  private readonly plaque: HTMLDivElement;
+  private readonly plaqueNumeral: HTMLDivElement;
+  private readonly plaqueName: HTMLDivElement;
+  private readonly plaqueHint: HTMLDivElement;
+  private readonly plaqueSteps: HTMLDivElement;
   private readonly overlayEl: HTMLDivElement;
   private readonly titleEl: HTMLDivElement;
   private readonly subtitleEl: HTMLDivElement;
@@ -13,43 +28,52 @@ export class Hud {
   private readonly leaderboard = new LeaderboardPanel();
 
   constructor(container: HTMLElement) {
-    const hud = document.createElement("div");
-    hud.className = "hud";
+    this.root = container;
+    this.plaque = el("plaque is-hidden", container);
+    this.plaqueNumeral = el("plaque__numeral", this.plaque);
+    const body = el("plaque__body", this.plaque);
+    this.plaqueName = el("plaque__name", body);
+    this.plaqueHint = el("plaque__hint", body);
+    this.plaqueSteps = el("plaque__steps", body);
+    for (let i = 0; i < STAGES.length; i++) this.plaqueSteps.append(document.createElement("i"));
 
-    this.scoreEl = document.createElement("div");
-    this.scoreEl.className = "hud__score";
-    this.scoreEl.textContent = "0";
-
-    hud.append(this.scoreEl);
-
-    this.overlayEl = document.createElement("div");
-    this.overlayEl.className = "overlay";
-
-    this.titleEl = document.createElement("div");
-    this.titleEl.className = "overlay__title";
-
-    this.subtitleEl = document.createElement("div");
-    this.subtitleEl.className = "overlay__subtitle";
-
-    this.scoreLineEl = document.createElement("div");
-    this.scoreLineEl.className = "overlay__score";
-
-    this.bestLineEl = document.createElement("div");
-    this.bestLineEl.className = "overlay__best";
-
-    this.hintEl = document.createElement("div");
-    this.hintEl.className = "overlay__hint";
-
-    this.overlayEl.append(this.titleEl, this.subtitleEl, this.scoreLineEl, this.bestLineEl, this.hintEl);
+    this.overlayEl = el("overlay", container);
+    this.titleEl = el("overlay__title", this.overlayEl);
+    this.subtitleEl = el("overlay__subtitle", this.overlayEl);
+    this.scoreLineEl = el("overlay__score", this.overlayEl);
+    this.bestLineEl = el("overlay__best", this.overlayEl);
+    this.hintEl = el("overlay__hint", this.overlayEl);
     this.leaderboard.mount(this.overlayEl);
     // Como se juega con iconos (el howTo del meta.ts): solo en la pantalla de inicio.
     new HowToPanel("ring-runner").follow(this.leaderboard);
     this.leaderboard.clear();
 
-    this.countdownEl = document.createElement("div");
-    this.countdownEl.className = "countdown";
+    this.countdownEl = el("countdown", container);
+  }
 
-    container.append(hud, this.overlayEl, this.countdownEl);
+  place(layout: Layout): void {
+    const style = this.root.style;
+    style.setProperty("--dial-x", `${layout.cx}px`);
+    style.setProperty("--dial-y", `${layout.cy}px`);
+    style.setProperty("--dial-r", `${300 * layout.scale}px`);
+    this.plaque.classList.toggle("plaque--side", layout.side);
+  }
+
+  showStage(stage: number, animate: boolean): void {
+    const s = STAGES[stage];
+    this.plaqueNumeral.textContent = s.numeral;
+    this.plaqueName.textContent = s.name;
+    this.plaqueHint.textContent = s.hint;
+    Array.from(this.plaqueSteps.children).forEach((c, i) => c.classList.toggle("is-on", i <= stage));
+    this.plaque.classList.remove("is-hidden", "is-new");
+    if (animate) {
+      void this.plaque.offsetWidth;
+      this.plaque.classList.add("is-new");
+    }
+  }
+
+  hideStage(): void {
+    this.plaque.classList.add("is-hidden");
   }
 
   showCountdown(text: string | null): void {
@@ -65,34 +89,25 @@ export class Hud {
     this.countdownEl.classList.add("is-shown");
   }
 
-  setScore(score: number): void {
-    this.scoreEl.textContent = String(score);
-  }
-
-  showScore(visible: boolean): void {
-    this.scoreEl.style.visibility = visible ? "visible" : "hidden";
-  }
-
   showStart(best: number): void {
-    this.titleEl.textContent = "RING RUNNER";
-    this.subtitleEl.textContent = "toca justo cuando el punto pase por la zona negra";
-    this.scoreLineEl.textContent = best > 0 ? `MEJOR: ${best}` : "";
+    this.titleEl.textContent = "Ring Runner";
+    this.subtitleEl.textContent = "Siete complicaciones, una sola aguja.";
+    this.scoreLineEl.textContent = best > 0 ? `Tu mejor: ${best}` : "";
     this.scoreLineEl.style.display = best > 0 ? "block" : "none";
-    this.bestLineEl.textContent = "";
     this.bestLineEl.style.display = "none";
-    this.hintEl.textContent = "presiona ESPACIO o toca para empezar";
+    this.hintEl.textContent = "Tocá la pantalla o presioná ENTER";
     this.leaderboard.clear();
     this.overlayEl.classList.remove("hidden");
   }
 
-  showGameOver(score: number, best: number, isNewBest: boolean): void {
-    this.titleEl.textContent = isNewBest ? "NUEVO RECORD!" : "GAME OVER";
-    this.subtitleEl.textContent = "presiona ESPACIO o toca para reintentar";
-    this.scoreLineEl.textContent = `PUNTAJE: ${score}`;
+  showGameOver(score: number, best: number, isNewBest: boolean, detail: string, canRetry: boolean): void {
+    this.titleEl.textContent = isNewBest ? "Nuevo récord" : "Se paró el reloj";
+    this.subtitleEl.textContent = detail;
+    this.scoreLineEl.textContent = `${score} ${score === 1 ? "punto" : "puntos"}`;
     this.scoreLineEl.style.display = "block";
-    this.bestLineEl.textContent = isNewBest ? "NUEVO MEJOR!" : `MEJOR: ${best}`;
-    this.bestLineEl.style.display = "block";
-    this.hintEl.textContent = "";
+    this.bestLineEl.textContent = `Tu mejor: ${best}`;
+    this.bestLineEl.style.display = isNewBest ? "none" : "block";
+    this.hintEl.textContent = canRetry ? "Tocá la pantalla o presioná ENTER para darle cuerda" : "";
     this.overlayEl.classList.remove("hidden");
   }
 

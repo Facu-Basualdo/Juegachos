@@ -1,50 +1,70 @@
-export const BEST_SCORE_KEY = "mg:helix-jump:best";
+/** Sufijo ":2": temporada nueva, el record viejo no es comparable. */
+export const BEST_SCORE_KEY = "mg:helix-jump:best:2";
 
-// Physical constants
-export const GRAVITY = -18.0;
-export const BOUNCE_VELOCITY = 7.5;
-export const MAX_FALL_VELOCITY = -22.0;
+// --- Simulacion -------------------------------------------------------------
+/** Paso fijo. El resultado no depende de los fps: ver `sim/Simulation.ts`. */
+export const SIM_DT = 1 / 120;
+/** Tope de tiempo que se recupera en un cuadro (pestana trabada). */
+export const MAX_FRAME_DT = 0.25;
+export const GRAVITY = 24;
+export const BOUNCE_VELOCITY = 8.2;
+/** Saltito despues de romper el ultimo piso en llamas: da tiempo a mirar abajo. */
+export const BREAK_HOP_VELOCITY = 5.5;
+export const MAX_FALL_VELOCITY = 18;
+/** El tiempo del juego se acelera con la profundidad: 1 -> 1 + PACE_GAIN. */
+export const PACE_GAIN = 0.4;
+export const PACE_FLOORS = 110;
 
-// Geometry constants
-export const BALL_RADIUS = 0.2;
-export const TOWER_RADIUS = 0.95;
-export const PLATFORM_INNER_RADIUS = 0.95;
-export const PLATFORM_OUTER_RADIUS = 2.2;
-export const PLATFORM_THICKNESS = 0.15;
-export const LEVEL_SPACING = 3.8;
+// --- Medidas ----------------------------------------------------------------
+export const BALL_RADIUS = 0.24;
+/** Distancia de la pelota al eje. Siempre adelante, del lado de la camara (+Z). */
+export const BALL_DISTANCE = 1.55;
+export const PILLAR_RADIUS = 0.82;
+export const RING_INNER = 0.78;
+export const RING_OUTER = 2.3;
+export const RING_THICKNESS = 0.34;
+export const FLOOR_SPACING = 3.2;
 
-// Level Gen
-export const SEGMENTS_PER_LEVEL = 12;
-export const GAP_SIZE_SEGMENTS = 2; // size of hole
-export const VISIBLE_LEVELS_AHEAD = 5;
-export const VISIBLE_LEVELS_BEHIND = 2;
+// --- Pisos (angulos en celdas de 15 grados) ----------------------------------
+export const CELLS = 24;
+export const CELL = (Math.PI * 2) / CELLS;
+export const FLOORS_PER_LEVEL = 10;
+/** Cuanto perdona el borde de una pua: se ve un poco mas grande de lo que mata. */
+export const DANGER_FORGIVENESS = CELL * 0.22;
 
-// Input constants
-export const ROTATION_SPEED_KEYBOARD = 5.5; // rads per second
-export const ROTATION_SPEED_POINTER = 0.007; // rads per pixel
-export const ROTATION_LERP = 0.15; // smoothing
+// --- Racha y puntaje ----------------------------------------------------------
+/** Cada tantos pisos seguidos sin picar se gana una carga de fuego. */
+export const COMBO_PER_FIRE = 3;
+export const MAX_FIRE_CHARGES = 3;
+/** Un piso vale su puesto en la racha (1, 2, 3...) hasta este tope. */
+export const MAX_FLOOR_POINTS = 10;
 
-// Camera settings
-export const CAM_FOV = 60;
-export const CAM_HEIGHT_OFFSET = 2.2;
-export const CAM_BACK = 6.0;
-export const CAM_LOOK_Y_OFFSET = -1.5;
-export const CAM_LERP = 0.1;
+// --- Control ------------------------------------------------------------------
+export const KEY_SPEED = 5.8;
+/** Velocidad del primer instante de la tecla: un toque corto gira poco. */
+export const KEY_START_SPEED = 2.4;
+export const KEY_ACCEL = 42;
+/** 1 = el frente de la torre va pegado al dedo. */
+export const DRAG_GAIN = 1.55;
 
-// Combo mechanics
-export const COMBO_THRESHOLD = 3; // levels passed to activate fireball
+// --- Camara -------------------------------------------------------------------
+export const CAM_FOV = 46;
+export const CAM_PITCH = 0.47;
+/** Ancho de mundo que siempre tiene que entrar (celu parado). */
+export const CAM_MIN_WIDTH = 5.5;
+export const CAM_MIN_DISTANCE = 13.2;
+/** Altura de la pelota en pantalla, de 0 (arriba) a 1 (abajo). */
+export const CAM_BALL_SCREEN = 0.34;
+export const CAM_FOLLOW = 18;
 
-// Visual styles
-export const BACKGROUND_COLOR = "#0d0614";
-export const TOWER_COLOR = 0x1d1a24;
-export const PLATFORM_COLORS = [
-  0x8e44ad, // Amethyst
-  0x2980b9, // Blue
-  0x27ae60, // Green
-  0x16a085, // Teal
-  0xf39c12, // Orange
-  0xd35400, // Rust
-];
-export const OBSTACLE_COLOR = 0xe74c3c; // Bright red
-export const BALL_COLOR = 0x00ffcc; // Bright cyan
-export const BALL_FIRE_COLOR = 0xff5500; // Bright glowing orange
+// --- Vista --------------------------------------------------------------------
+export const FLOORS_AHEAD = 6;
+export const DANGER_COLOR = 0x3a2450;
+export const SPIKE_COLOR = 0xff3b46;
+export const SPIKE_TIP_COLOR = 0xffd9c9;
+export const FIRE_COLORS = [0xff7a1a, 0xffb020, 0xffdc4a, 0xff4d2e];
+
+export const COUNTDOWN_LABELS = ["3", "2", "1", "YA"];
+export const COUNTDOWN_STEP = 0.75;
+/** Lo que se ve la pelota reventada antes de que aparezca el game over. */
+export const DEATH_PAUSE = 0.75;

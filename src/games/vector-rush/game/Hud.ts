@@ -11,6 +11,8 @@ export class Hud {
   private readonly scoreLineEl: HTMLDivElement;
   private readonly hintEl: HTMLDivElement;
   private readonly countdownEl: HTMLDivElement;
+  private readonly bonusEl: HTMLDivElement;
+  private shownScore = 0;
   private readonly leaderboard = new LeaderboardPanel();
 
   constructor(container: HTMLElement, onActivate: () => void) {
@@ -40,7 +42,7 @@ export class Hud {
 
     this.hintEl = document.createElement("div");
     this.hintEl.className = "overlay__hint";
-    this.hintEl.textContent = "← → ↑ ↓ / W A S D / arrastra el dedo";
+    this.hintEl.textContent = "← → ↑ ↓ / W A S D / arrastrá el dedo";
 
     this.overlayEl.append(this.titleEl, this.subtitleEl, this.scoreLineEl, this.hintEl);
     this.leaderboard.mount(this.overlayEl);
@@ -51,7 +53,10 @@ export class Hud {
     this.countdownEl = document.createElement("div");
     this.countdownEl.className = "countdown";
 
-    container.append(hud, this.overlayEl, this.countdownEl);
+    this.bonusEl = document.createElement("div");
+    this.bonusEl.className = "bonus";
+
+    container.append(hud, this.bonusEl, this.overlayEl, this.countdownEl);
 
     const activate = (e: Event): void => {
       e.preventDefault();
@@ -64,7 +69,19 @@ export class Hud {
   }
 
   setScore(score: number): void {
+    if (score === this.shownScore) return;
+    this.shownScore = score;
     this.scoreEl.textContent = String(score);
+  }
+
+  /** "+3" que sube desde la nave, en pixeles de pantalla. */
+  showBonus(text: string, x: number, y: number): void {
+    this.bonusEl.textContent = text;
+    this.bonusEl.style.left = `${x}px`;
+    this.bonusEl.style.top = `${y}px`;
+    this.bonusEl.classList.remove("is-shown");
+    void this.bonusEl.offsetWidth;
+    this.bonusEl.classList.add("is-shown");
   }
 
   setBest(best: number): void {
@@ -88,7 +105,7 @@ export class Hud {
 
   showStart(): void {
     this.titleEl.textContent = "SPACE RUSH";
-    this.subtitleEl.textContent = "presiona ENTER o toca para empezar";
+    this.subtitleEl.textContent = "presioná ENTER o tocá para empezar";
     this.scoreLineEl.textContent = "";
     this.hintEl.style.display = "block";
     this.leaderboard.clear();
@@ -100,10 +117,10 @@ export class Hud {
     void this.leaderboard.render(gameId, { score });
   }
 
-  showGameOver(score: number, best: number): void {
+  showGameOver(score: number, best: number, isRecord: boolean): void {
     this.titleEl.textContent = "GAME OVER";
-    this.subtitleEl.textContent = "presiona ENTER o toca para reintentar";
-    this.scoreLineEl.textContent = score >= best ? `PUNTAJE: ${score} — ¡NUEVO MEJOR!` : `PUNTAJE: ${score}  ·  MEJOR: ${best}`;
+    this.subtitleEl.textContent = "presioná ENTER o tocá para reintentar";
+    this.scoreLineEl.textContent = isRecord ? `PUNTAJE: ${score} — ¡NUEVO MEJOR!` : `PUNTAJE: ${score}  ·  MEJOR: ${best}`;
     this.hintEl.style.display = "none";
     this.overlayEl.classList.remove("hidden");
   }

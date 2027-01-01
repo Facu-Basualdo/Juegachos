@@ -1,100 +1,83 @@
-import { ROTATION_SPEED_KEYBOARD, ROTATION_SPEED_POINTER } from "./constants";
+import { DRAG_GAIN, RING_OUTER } from "./constants";
+import type { SimInput } from "./sim/Simulation";
 
-export class InputController {
-  private readonly element: HTMLElement;
+const LEFT = ["ArrowLeft", "KeyA"];
+const RIGHT = ["ArrowRight", "KeyD"];
+
+/**
+ * Teclado y arrastre. El arrastre es 1 a 1 con el dedo (por una ganancia fija) y se
+ * mide contra el tamano real de la torre en pantalla: gira igual en un celu que en un
+ * monitor. Se cuelga del contenedor, que incluye la pantalla de inicio.
+ */
+export class InputController implements SimInput {
+  private readonly container: HTMLElement;
   private readonly onActivate: () => void;
+  private readonly pixelsPerUnit: () => number;
 
-  private isDragging = false;
-  private lastPointerX = 0;
-  private pointerDelta = 0;
+  private pointerId: number | null = null;
+  private lastX = 0;
+  private dragged = 0;
+  private readonly held = new Set<string>();
+  /** La ultima tecla apretada manda: cambiar de lado no espera a soltar la otra. */
+  private latest = 0;
 
-  private keys: Record<string, boolean> = {};
-
-  constructor(element: HTMLElement, onActivate: () => void) {
-    this.element = element;
+  constructor(container: HTMLElement, pixelsPerUnit: () => number, onActivate: () => void) {
+    this.container = container;
+    this.pixelsPerUnit = pixelsPerUnit;
     this.onActivate = onActivate;
 
-    // Mouse and touch drag
-    element.addEventListener("pointerdown", this.handlePointerDown);
-    window.addEventListener("pointermove", this.handlePointerMove);
-    window.addEventListener("pointerup", this.handlePointerUp);
-    window.addEventListener("pointercancel", this.handlePointerUp);
-
-    // Keyboard keys
-    window.addEventListener("keydown", this.handleKeyDown);
-    window.addEventListener("keyup", this.handleKeyUp);
+    this.container.addEventListener("pointerdown", this.onPointerDown);
+    window.addEventListener("pointermove", this.onPointerMove);
+    window.addEventListener("pointerup", this.onPointerUp);
+    window.addEventListener("pointercancel", this.onPointerUp);
+    window.addEventListener("keydown", this.onKeyDown);
+    window.addEventListener("keyup", (e) => this.held.delete(e.code));
+    window.addEventListener("blur", () => this.held.clear());
   }
 
-  destroy(): void {
-    this.element.removeEventListener("pointerdown", this.handlePointerDown);
-    window.removeEventListener("pointermove", this.handlePointerMove);
-    window.removeEventListener("pointerup", this.handlePointerUp);
-    window.removeEventListener("pointercancel", this.handlePointerUp);
-    window.removeEventListener("keydown", this.handleKeyDown);
-    window.removeEventListener("keyup", this.handleKeyUp);
+  get direction(): number {
+    const left = LEFT.some((k) => this.held.has(k));
+    const right = RIGHT.some((k) => this.held.has(k));
+    if (left && right) return this.latest;
+    return left ? -1 : right ? 1 : 0;
   }
 
-  reset(): void {
-    this.isDragging = false;
-    this.pointerDelta = 0;
-    this.keys = {};
+  takeDrag(): number {
+    const d = this.dragged;
+    this.dragged = 0;
+    return d;
   }
 
-  /**
-   * Returns rotation delta (in radians) for this frame.
-   * Consumes pointer movement so it doesn't accumulate indefinitely.
-   */
-  getRotationDelta(dt: number): number {
-    let delta = 0;
-
-    // Keyboard controls
-    if (this.keys["ArrowLeft"] || this.keys["KeyA"]) {
-      // Rotates the platforms counter-clockwise from top-view -> tower rotates clockwise
-      delta -= ROTATION_SPEED_KEYBOARD * dt;
+  private readonly onPointerDown = (e: PointerEvent): void => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    // Un segundo dedo no roba el giro ni pega un salto.
+    if (this.pointerId === null) {
+      this.pointerId = e.pointerId;
+      this.lastX = e.clientX;
     }
-    if (this.keys["ArrowRight"] || this.keys["KeyD"]) {
-      delta += ROTATION_SPEED_KEYBOARD * dt;
-    }
-
-    // Pointer controls
-    delta += this.pointerDelta;
-    this.pointerDelta = 0; // consume
-
-    return delta;
-  }
-
-  private readonly handlePointerDown = (e: PointerEvent): void => {
-    // Only left click or touches
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    
-    this.isDragging = true;
-    this.lastPointerX = e.clientX;
-    this.pointerDelta = 0;
-    
-    // Trigger activation (start / restart)
     this.onActivate();
   };
 
-  private readonly handlePointerMove = (e: PointerEvent): void => {
-    if (!this.isDragging) return;
-    
-    const dx = e.clientX - this.lastPointerX;
-    this.pointerDelta += dx * ROTATION_SPEED_POINTER;
-    this.lastPointerX = e.clientX;
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    if (e.pointerId !== this.pointerId) return;
+    this.dragged += ((e.clientX - this.lastX) * DRAG_GAIN) / (this.pixelsPerUnit() * RING_OUTER);
+    this.lastX = e.clientX;
   };
 
-  private readonly handlePointerUp = (): void => {
-    this.isDragging = false;
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    if (e.pointerId === this.pointerId) this.pointerId = null;
   };
 
-  private readonly handleKeyDown = (e: KeyboardEvent): void => {
-    this.keys[e.code] = true;
-    if (e.code === "Space" || e.code === "Enter") {
-      this.onActivate();
+  private readonly onKeyDown = (e: KeyboardEvent): void => {
+    if (e.code === "Enter" || e.code === "Space") {
+      if (!e.repeat) this.onActivate();
+      if (e.code === "Space") e.preventDefault();
+      return;
     }
-  };
-
-  private readonly handleKeyUp = (e: KeyboardEvent): void => {
-    this.keys[e.code] = false;
+    const dir = LEFT.includes(e.code) ? -1 : RIGHT.includes(e.code) ? 1 : 0;
+    if (dir === 0) return;
+    e.preventDefault();
+    if (!e.repeat) this.latest = dir;
+    this.held.add(e.code);
   };
 }

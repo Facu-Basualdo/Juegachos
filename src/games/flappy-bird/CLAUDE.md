@@ -1,31 +1,42 @@
 # Flappy Bird
 
-Classic side-scroller: a bird holds a fixed X while gravity pulls it down; each flap (space / click / tap) gives an instant upward impulse. Fly through the gaps in scrolling pipe pairs — one point per pair cleared. Hitting a pipe, the ground, or the ceiling ends the run. Plain 2D `<canvas>`, no Three.js.
+El clásico de un botón, contado como un cuaderno de viaje: un benteveo aletea (espacio / clic / toque) entre columnas mientras el paisaje cambia de lugar y de hora. Canvas 2D, sin Three.js y sin archivos externos: todo se pinta por código. Dirección de arte en `DESIGN.md`.
 
-## Module layout
+## Reglas
 
-- `main.ts` — entry point, mounts `Game` into `#app`.
-- `game/Game.ts` — orchestrates the canvas, the `ready → playing → dead` state machine and the `requestAnimationFrame` loop. Also owns the canvas→window scaling (letterbox fit).
-- `game/Bird.ts` — player physics (gravity, flap impulse) and derived tilt/wing animation.
-- `game/PipeField.ts` — spawns/scrolls/recycles pipe pairs, scoring, and circle-vs-rect collision.
-- `game/Renderer.ts` — all canvas drawing (sky gradient, parallax clouds, pipes, scrolling ground, bird), in view units.
-- `game/InputController.ts` — keyboard + pointer → a single `onFlap` callback. Pointer input is attached to the `#app` container (not the canvas) so taps on the start / game-over overlay also count — required for mobile, where there is no Enter key. The leaderboard panel stops event propagation, so its input/buttons don't trigger a flap.
-- `game/Hud.ts` — DOM overlay (live score, start / game-over screens).
-- `game/SoundEffects.ts` — synthesized Web Audio effects (flap whoosh, score blip, crash thud), no assets. Called from `Game.ts` on flap, on each pipe cleared, and on death.
-- `game/constants.ts` — all tunable values (gravity, flap velocity, gap size, speeds, spacing). **Tune here first.**
+- Gravedad 1900 e impulso -560: **el tacto de siempre, no tocarlo**. Chocar una columna o el suelo termina la partida. El techo es un banco de nubes: frena, no mata.
+- Cada columna suma 1 y cada fruta 1 más. La fruta nunca es obligatoria: está pegada a un borde del hueco, corrida de la recta entre dos huecos, o de a tres en los respiros.
+- Medallas (`MEDALS`): bronce 10, plata 25, oro 50, gran viajero 100.
+- **Temporada 2** del ranking (`season: "2"` en `meta.ts`) y récord local en `flappy-bird:best:2`.
 
-## Non-obvious decisions
+## Módulos (`game/`)
 
-**Fixed view box, scaled to fit.** The whole game is authored against a fixed `VIEW_WIDTH`×`VIEW_HEIGHT` (480×720 portrait) coordinate space so physics constants have a stable feel regardless of window size. `Game.render()` applies `ctx.scale()` + `ctx.translate()` (with `devicePixelRatio` folded into the scale) to letterbox that box into the actual window; on wide screens you get side bars painted with the body's sky-blue background. Everything in `Renderer`/`PipeField`/`Bird` works in view units and never touches window pixels.
+- `constants.ts`: todo el tuning. **Tocar acá primero.**
+- `sim/`: la partida pura, sin dibujo. `Run` (pájaro, choques, puntaje a paso fijo de 1/120 s), `Course` (genera el recorrido con semilla), `pace` (curva de dificultad y límite de altura entre columnas), `rng`.
+- `Game.ts`: estados `ready → countdown → playing → falling → dead`, reloj, sala. `Fall.ts`: la caída después del choque (sólo visual).
+- `Hud.ts`: portada, cuenta, puntaje, papelito con el nombre del lugar y hoja final con medalla y ranking.
+- `view/Scenery.ts`: paisaje por tramos. `view/landscapes/`: los cuatro lugares. `view/light.ts`: las cinco horas. `view/brush.ts`: el pincel (todo lo pintado sale de ahí). `view/columnArt.ts`, `fruitArt.ts`, `medalArt.ts`, `BirdView.ts`, `Particles.ts`, `lettering.ts` (alfabeto propio), `Renderer.ts` (compone), `Viewport.ts` (escala).
 
-**`dt` is clamped** (`MAX_DT`) so a tab-switch or hitch can't integrate one giant step and teleport the bird through a pipe.
+## Dificultad
 
-**Ground is the death floor, not `VIEW_HEIGHT`.** Collision/floor use `VIEW_HEIGHT - GROUND_HEIGHT` so the bird dies on the grass strip, not below it. Pipe bottom segments also stop at that line.
+`pace.ts` sube con las columnas pasadas y se aplana contra un techo: velocidad 190 → 240, hueco 226 → 164, separación 272 → 308. Las primeras columnas además casi no cambian de altura (`WARMUP_*` en `Course.ts`).
 
-**Restart guard.** After dying there's a short `deadFor` delay before a flap can restart, so the tap that killed you doesn't instantly begin a new run. The bird keeps falling to the ground during the game-over screen for polish.
+Los tramos entran de a uno en el orden de `INTRO`: libre, escalera, vaivén (columnas que suben y bajan), pares, zigzag, con respiros en el medio; después salen de una bolsa mezclada, siempre con un respiro entre uno y otro. Pasada la columna 45 las escaleras también se mueven un poco.
 
-**Enter-to-start countdown.** From the start or game-over screen, Enter (or a tap / space) enters a `countdown` state that shows 3 / 2 / 1 / YA (`COUNTDOWN_LABELS`, `COUNTDOWN_STEP` seconds each, in `Game.ts`) before play begins; the bird just idle-bobs and gameplay input is ignored until it finishes. The first input only starts the countdown — it no longer also flaps. `Hud.showCountdown(text | null)` renders the big centered label (styled by `.countdown` in `style.css`).
+**Que siempre se pueda pasar** sale de `maxDelta`: cuánto puede cambiar la altura según el tiempo de aire entre dos columnas. Medido con un planificador (40 recorridos de 110 columnas, máximo 5 aleteos por segundo, 7 unidades de margen extra): ninguno imposible, y todas las frutas alcanzables sin morir. Con 12 de margen (20 recorridos) tampoco. Con un piloto que planea ~1 s y erra el toque al azar (error típico 42 / 28 / 16 ms) las medianas dan 7 / 36 / 82 columnas. La muerte por columna del mejor sube de 0,3% al principio a ~4% después de la 100. Si se toca `pace.ts`, `maxDelta` o un tramo, hay que volver a medirlo.
 
-## Room mode (multiplayer)
+## Decisiones que no se ven
 
-Wired to the shared party mode: the constructor calls `initRoomMode("flappy-bird", { getScore: () => this.score })` (see root `CLAUDE.md`, "Salas (multiplayer rooms)"). With `?room=` in the URL the game-over reports the score to the room instead of the global ranking, and the restart input is blocked (one run per round). Without the param nothing changes.
+- **El pájaro es el origen.** `run.dist` es su posición en el mundo; la pantalla decide dónde dibujarlo (`view.birdX`). Por eso la partida es idéntica en cualquier ventana: nada de la simulación conoce el ancho. En pantalla angosta se ven 385 unidades hacia adelante y en ancha hasta 760 (`MAX_AHEAD`, a partir de ahí el pájaro se corre al centro).
+- **En un celular parado sobra alto** y se reparte entre cielo y suelo (`EXTRA_SKY`); la franja jugable tiene siempre 624 unidades. Las columnas de arriba se pintan más largas para llegar al borde.
+- **Paso fijo + interpolación.** Un aleteo se aplica en el paso siguiente al cuadro en que llegó, así que entre distintos fps puede correrse un paso (8 ms) y nada más.
+- **Choca lo que se ve:** tapa (76) y cuerpo (66) son rectángulos distintos, y el círculo que choca (15) es menor que el dibujado (17).
+- **El paisaje se pinta mientras se vuela.** Cada tramo (12 columnas) son lienzos que se repiten cada 1600 unidades; el siguiente lo pinta un generador con pocos ms por cuadro. Cuando la primera columna del tramo nuevo entra en pantalla, `Scenery` lo trae con la pincelada y avisa por `onArrive` (nombre del lugar y sonido). Las columnas de los tramos viejos se guardan aparte hasta que salen de pantalla.
+- `Brush.at` repite lo que asoma por un borde del lienzo **con la misma semilla**, si no las dos mitades no casan. Todo lo que se dibuje en una hoja que se repite tiene que pasar por ahí.
+- Durante la cuenta la distancia es negativa y llega a 0 con el YA: el suelo no pega un salto al arrancar. La partida arranca con un aleteo de regalo.
+- El game over llega con `setTimeout` (`GAME_OVER_DELAY_MS`) y no con el bucle: en una pestaña de fondo no hay cuadros y en una sala el puntaje tiene que salir igual.
+- En la hoja final, si no entra entera, un arrastre del dedo la corre y sólo un toque reinicia (`InputController.scrolls`).
+
+## Salas
+
+`initRoomMode("flappy-bird", ...)`: la semilla sale de `código:ronda`, así todos vuelan el mismo recorrido. Una partida por ronda; el puntaje se reporta con `reportScore`. Una partida quieta termina sola (se cae), no necesita `roomTimeLimitSec`.

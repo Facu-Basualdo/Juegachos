@@ -36,8 +36,29 @@ export class SoundEffects {
     osc.stop(now + 0.05);
   }
 
-  /** Clean blip each time a wall is dodged. */
-  static playScore(): void {
+  /** Celda de energia: arpegio corto hacia arriba. */
+  static playCell(): void {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [1046.5, 1318.5, 1568, 2093].forEach((freq, i) => {
+      const at = now + i * 0.045;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, at);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.linearRampToValueAtTime(0.11, at + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+      osc.start(at);
+      osc.stop(at + 0.17);
+    });
+  }
+
+  /** Blip al cruzar un campo. Sube de a semitonos de a ocho: marca el pulso. */
+  static playScore(count: number): void {
     const ctx = getAudioContext();
     if (!ctx) return;
     if (ctx.state === "suspended") ctx.resume();
@@ -49,8 +70,9 @@ export class SoundEffects {
     gain.connect(ctx.destination);
 
     osc.type = "square"; // retro chip blip
-    osc.frequency.setValueAtTime(880, now); // A5
-    osc.frequency.exponentialRampToValueAtTime(1318.5, now + 0.06); // E6
+    const pitch = Math.pow(2, (count % 8) / 12);
+    osc.frequency.setValueAtTime(740 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(1108 * pitch, now + 0.06);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(0.07, now + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);

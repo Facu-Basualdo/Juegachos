@@ -13,19 +13,34 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #05000a;
-  font-family: "Consolas", "Courier New", monospace;
+  background: #12061c;
 }
 
 #app {
+  --zone: #ffb35c;
+  --cream: #fff3e0;
+  --ink: #12061c;
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  color: var(--cream);
+  /* Condensada de cartel de ruta: cada sistema trae la suya. */
+  font-family: "Bahnschrift", "DIN Condensed", "DIN Alternate", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", sans-serif;
+  font-stretch: 75%;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 canvas {
   display: block;
+  touch-action: none;
 }
+
+/* --- Partida ------------------------------------------------------------ */
 
 .hud {
   position: absolute;
@@ -34,28 +49,188 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
+  padding-top: calc(38px + env(safe-area-inset-top));
   z-index: 10;
 }
 
-.hud__score {
-  margin-top: 24px;
-  font-size: 42px;
-  letter-spacing: 4px;
-  color: #0ff8ff;
-  text-shadow:
-    0 0 8px #0ff8ff,
-    0 0 24px #0ff8ff,
-    0 0 48px #ff00e6;
+[data-screen="menu"] .hud,
+[data-screen="menu"] .touch,
+[data-screen="menu"] .banner {
+  display: none;
 }
 
-.hud__best {
-  margin-top: 4px;
-  font-size: 14px;
-  letter-spacing: 3px;
-  color: #ff00e6;
-  text-shadow: 0 0 8px #ff00e6;
-  opacity: 0.85;
+.hud__score {
+  font-size: 58px;
+  font-weight: 700;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 22px rgba(0, 0, 0, 0.6);
 }
+
+.hud__zone {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--zone);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+.hud__pop {
+  margin-top: 8px;
+  padding: 3px 12px 2px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #10160a;
+  background: #d9ff3d;
+  transform: skewX(-10deg);
+  opacity: 0;
+}
+
+.hud__pop.is-shown {
+  animation: pop 0.9s ease-out;
+}
+
+@keyframes pop {
+  0% { opacity: 0; transform: skewX(-10deg) translateY(12px) scale(0.8); }
+  15% { opacity: 1; transform: skewX(-10deg) scale(1.1); }
+  30%, 70% { opacity: 1; transform: skewX(-10deg); }
+  100% { opacity: 0; transform: skewX(-10deg) translateY(-6px); }
+}
+
+/* Cartel de zona: una franja de lado a lado, abajo del tunel. */
+.banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7%;
+  padding: 6px 0 4px;
+  text-align: center;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 10px;
+  text-indent: 10px;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--zone);
+  pointer-events: none;
+  z-index: 9;
+  opacity: 0;
+}
+
+.banner.is-shown {
+  animation: banner 1.9s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes banner {
+  0% { opacity: 1; clip-path: inset(0 100% 0 0); }
+  18%, 78% { opacity: 1; clip-path: inset(0 0 0 0); }
+  100% { opacity: 1; clip-path: inset(0 0 0 100%); }
+}
+
+/* --- Controles tactiles ------------------------------------------------- */
+
+.touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .touch {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(34px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 30px;
+    pointer-events: none;
+    z-index: 12;
+  }
+
+  .banner {
+    bottom: calc(166px + env(safe-area-inset-bottom));
+    padding: 3px 0 1px;
+    font-size: 26px;
+    letter-spacing: 7px;
+    text-indent: 7px;
+  }
+}
+
+.touch__side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 60px;
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 0.6;
+  color: var(--cream);
+  opacity: 0.7;
+  text-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
+}
+
+.touch__side small {
+  margin-top: 16px;
+  font-size: 13px;
+  letter-spacing: 2px;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.touch__jump {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--zone);
+  box-shadow: 0 0 0 5px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch__jump:active {
+  background: var(--cream);
+  transform: scale(0.95);
+}
+
+.touch__jump svg {
+  width: 42px;
+  height: 42px;
+}
+
+/* Celu acostado: el aro ocupa el alto, el boton va a la esquina del pulgar. */
+@media (hover: none) and (pointer: coarse) and (max-height: 520px) {
+  .touch {
+    bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .touch__side:last-child {
+    display: none;
+  }
+
+  .hud {
+    align-items: flex-end;
+    padding-right: 30px;
+  }
+
+  .banner {
+    bottom: 0;
+  }
+}
+
+/* --- Pantallas ---------------------------------------------------------- */
 
 .overlay {
   position: absolute;
@@ -63,54 +238,89 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 18px;
-  background: radial-gradient(circle at center, rgba(10, 0, 20, 0.55) 0%, rgba(2, 0, 6, 0.92) 75%);
+  justify-content: safe center;
+  gap: 14px;
+  padding: 56px 18px 20px;
+  overflow-y: auto;
   text-align: center;
-  pointer-events: auto;
+  background: linear-gradient(rgba(10, 3, 18, 0.35), rgba(10, 3, 18, 0.72) 55%, rgba(10, 3, 18, 0.88));
   z-index: 20;
-  transition: opacity 0.3s ease;
 }
 
-.overlay.hidden {
+.overlay.hidden,
+.overlay__result[hidden] {
   display: none;
 }
 
+.overlay--end {
+  gap: 9px;
+  padding-top: 48px;
+  background: rgba(10, 3, 18, 0.7);
+}
+
+/* El titulo lleva los cortes del sol: franjas que se afinan hacia arriba. */
+.overlay > * {
+  flex-shrink: 0;
+}
+
 .overlay__title {
-  font-size: 52px;
-  letter-spacing: 8px;
-  color: #ff00e6;
-  text-shadow:
-    0 0 10px #ff00e6,
-    0 0 30px #ff00e6,
-    0 0 60px #0ff8ff;
-  animation: flicker 2.4s infinite;
+  display: flex;
+  flex-direction: column;
+  font-size: clamp(60px, min(15vh, 25vw), 138px);
+  font-weight: 700;
+  line-height: 0.8;
+  letter-spacing: -1px;
+  text-transform: uppercase;
+  transform: skewX(-9deg);
+}
+
+.overlay__title span {
+  /* Lugar para la tilde: el recorte del degrade se come lo que sale de la caja. */
+  padding: 0.2em 0.06em 0;
+  margin-top: -0.2em;
+  color: transparent;
+  background: linear-gradient(#fff6e2 20%, #ffc35c 48%, #ff4b86 82%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.overlay__title span:last-child {
+  -webkit-mask: linear-gradient(#000 52%, transparent 52% 54%, #000 54% 64%, transparent 64% 67.5%, #000 67.5% 76%, transparent 76% 81%, #000 81%);
+  mask: linear-gradient(#000 52%, transparent 52% 54%, #000 54% 64%, transparent 64% 67.5%, #000 67.5% 76%, transparent 76% 81%, #000 81%);
+}
+
+.overlay--end .overlay__title {
+  flex-direction: row;
+  gap: 0.25em;
+  font-size: clamp(36px, 6vh, 52px);
 }
 
 .overlay__subtitle {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.overlay__best {
   font-size: 16px;
-  letter-spacing: 3px;
-  color: #0ff8ff;
-  text-shadow: 0 0 8px #0ff8ff;
+  color: var(--zone);
+}
+
+.overlay__best:empty {
+  display: none;
 }
 
 .overlay__score {
-  font-size: 22px;
-  letter-spacing: 3px;
-  color: #fff;
+  font-size: 84px;
+  font-weight: 700;
+  line-height: 0.85;
+  font-variant-numeric: tabular-nums;
+  color: var(--zone);
 }
 
-.overlay__hint {
-  margin-top: 12px;
-  font-size: 13px;
-  letter-spacing: 2px;
-  color: #7dfcff;
-  opacity: 0.8;
-}
-
-@keyframes flicker {
-  0%, 19%, 21%, 23%, 54%, 56%, 100% { opacity: 1; }
-  20%, 22%, 55% { opacity: 0.6; }
+.overlay__note {
+  margin-top: 8px;
+  font-size: 18px;
 }
 
 .countdown {
@@ -121,11 +331,10 @@ canvas {
   justify-content: center;
   pointer-events: none;
   z-index: 25;
-  font-size: 150px;
+  font-size: 190px;
   font-weight: 700;
-  letter-spacing: 6px;
-  color: #fff;
-  text-shadow: 0 6px 26px rgba(0, 0, 0, 0.55);
+  color: var(--cream);
+  text-shadow: 0 0 2px #000, 0 6px 30px rgba(0, 0, 0, 0.75);
   opacity: 0;
 }
 
@@ -139,4 +348,9 @@ canvas {
   40% { transform: scale(1); }
   80% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(1.3); }
+}
+
+/* El ranking hereda el centrado de la pantalla: los nombres se leen mejor en columna. */
+.overlay .mg-lb__name {
+  text-align: left;
 }

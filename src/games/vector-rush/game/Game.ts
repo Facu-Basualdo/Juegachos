@@ -6,22 +6,27 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 
 import { Space } from "./Space";
 import { Player } from "./Player";
-import { ObstacleSpawner } from "./ObstacleSpawner";
+import { FieldTrack, type Field, type TrackEvents } from "./FieldTrack";
+import { DebrisView } from "./DebrisView";
+import { LaneView } from "./LaneView";
+import { CellView } from "./CellView";
 import { EngineTrail } from "./EngineTrail";
-import { Explosion } from "./Explosion";
+import { Explosion, FIREBALL, SPARKLE } from "./Explosion";
 import { InputController } from "./InputController";
 import { Hud } from "./Hud";
 import { SoundEffects } from "./SoundEffects";
+import { computeLayout, type Layout } from "./layout";
+import { distanceAt, speedAt } from "./Pace";
+import { hashSeed } from "./Rng";
 import { initRoomMode, type RoomMode } from "../../../shared/room/roomMode";
 import {
   BACKGROUND_COLOR,
-  BASE_SPEED,
   BEST_SCORE_KEY,
+  CAMERA_FOV,
   CAMERA_Z,
+  CELL_BONUS,
   FOG_FAR,
   FOG_NEAR,
-  MAX_SPEED,
-  SPEED_RAMP_PER_SEC,
 } from "./constants";
 
 type GameState = "ready" | "countdown" | "playing" | "gameover";
@@ -34,8 +39,12 @@ const COUNTDOWN_STEP = 0.75;
 const SHAKE_DURATION = 0.5;
 const SHAKE_MAGNITUDE = 0.7;
 
+/** Velocidad de paseo del fondo en los menus y en la cuenta, en unidades/s. */
+const IDLE_SPEED = 6;
+
 export class Game {
   private readonly scene: THREE.Scene;
+  private readonly fog: THREE.Fog;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
@@ -43,9 +52,13 @@ export class Game {
 
   private readonly space: Space;
   private readonly player: Player;
-  private readonly spawner: ObstacleSpawner;
+  private readonly track: FieldTrack;
+  private readonly debris = new DebrisView();
+  private readonly lanes = new LaneView();
+  private readonly cells = new CellView();
   private readonly trail: EngineTrail;
   private readonly explosion: Explosion;
+  private readonly sparkle: Explosion;
   /** Red flash light spiked on a crash, then decayed. */
   private readonly crashFlash: THREE.PointLight;
   private shakeTime = 0;
@@ -66,7 +79,13 @@ export class Game {
   private menuVisible = true;
   private score = 0;
   private best = 0;
+  /** Campos cruzados, sin los extras: marca el tono del blip. */
+  private passed = 0;
   private elapsed = 0;
+  private travelled = 0;
+  private layout: Layout;
+  private readonly reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  private readonly projected = new THREE.Vector3();
   private countdownTime = 0;
   /** Last countdown index that played a tick, so each number sounds once. */
   private lastCountdownIndex = -1;
@@ -76,12 +95,12 @@ export class Game {
     this.container = container;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(BACKGROUND_COLOR);
-    this.scene.fog = new THREE.Fog(BACKGROUND_COLOR, FOG_NEAR, FOG_FAR);
+    this.fog = new THREE.Fog(BACKGROUND_COLOR, FOG_NEAR, FOG_FAR);
+    this.scene.fog = this.fog;
 
     // Fixed camera looking straight down the corridor axis.
-    this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 500);
-    this.camera.position.set(0, 0, CAMERA_Z);
-    this.camera.lookAt(0, 0, -1);
+    this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, window.innerWidth / window.innerHeight, 0.1, 500);
+    this.layout = computeLayout(this.camera.aspect);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -112,14 +131,16 @@ export class Game {
 
     this.space = new Space();
     this.player = new Player();
-    this.spawner = new ObstacleSpawner(this.scene);
+    this.track = new FieldTrack(this.layout);
     this.trail = new EngineTrail(this.scene);
-    this.explosion = new Explosion(this.scene);
+    this.explosion = new Explosion(this.scene, FIREBALL);
+    this.sparkle = new Explosion(this.scene, SPARKLE);
 
     this.crashFlash = new THREE.PointLight(0xff3020, 0, 40, 2);
     this.scene.add(this.crashFlash);
 
-    this.scene.add(this.space.group, this.player.object);
+    this.scene.add(this.space.group, this.player.object, this.debris.group, this.lanes.group, this.cells.group);
+    this.applyLayout();
 
     this.input = new InputController(this.renderer.domElement);
     this.hud = new Hud(this.container, () => this.handleActivate());
@@ -135,7 +156,6 @@ export class Game {
 
     window.addEventListener("resize", this.onResize);
     this.renderer.setAnimationLoop(this.tick);
-    (window as any).__vr = this;
   }
 
   private handleActivate(): void {
@@ -149,11 +169,19 @@ export class Game {
   /** Resets the run and runs the 3-2-1-YA countdown before play begins. */
   private beginCountdown(): void {
     this.menuVisible = false;
+    this.layout = computeLayout(this.camera.aspect);
+    this.applyLayout();
     this.player.reset();
     this.player.object.visible = true;
-    this.spawner.reset();
+    // En una sala todos vuelan el mismo recorrido.
+    const seed = this.room ? hashSeed(`${this.room.code}:${this.room.round()}`) : Math.floor(Math.random() * 2 ** 32);
+    this.track.reset(seed, this.layout);
     this.trail.reset();
     this.explosion.reset();
+    this.sparkle.reset();
+    this.score = 0;
+    this.passed = 0;
+    this.hud.setScore(0);
     this.crashFlash.intensity = 0;
     this.shakeTime = 0;
     this.state = "countdown";
@@ -164,17 +192,31 @@ export class Game {
   }
 
   private startGame(): void {
-    this.player.reset();
-    this.spawner.reset();
-    this.trail.reset();
-    this.score = 0;
     this.elapsed = 0;
-    this.hud.setScore(0);
-    this.hud.hide();
+    this.travelled = 0;
     this.hud.showCountdown(null);
     this.state = "playing";
-    this.lastTime = performance.now();
   }
+
+  /** Lo que pasa al cruzar cada campo (ver FieldTrack.resolve). */
+  private readonly trackEvents: TrackEvents = {
+    onHit: () => this.endGame(),
+    onPass: (field: Field, gotCell: boolean) => {
+      this.score++;
+      this.passed++;
+      SoundEffects.playScore(this.passed);
+      if (!gotCell) return;
+      this.score += CELL_BONUS;
+      SoundEffects.playCell();
+      this.sparkle.burst(field.cellX, field.cellY, 0.4);
+      this.projected.set(this.player.x, this.player.y + 0.8, 0).project(this.camera);
+      this.hud.showBonus(
+        `+${CELL_BONUS}`,
+        ((this.projected.x + 1) / 2) * window.innerWidth,
+        ((1 - this.projected.y) / 2) * window.innerHeight,
+      );
+    },
+  };
 
   private endGame(): void {
     this.state = "gameover";
@@ -185,11 +227,12 @@ export class Game {
     const py = this.player.y;
     this.explosion.burst(px, py, 0.6);
     this.crashFlash.position.set(px, py, 1.5);
-    this.crashFlash.intensity = 60;
-    this.shakeTime = SHAKE_DURATION;
+    this.crashFlash.intensity = this.reducedMotion.matches ? 15 : 60;
+    this.shakeTime = this.reducedMotion.matches ? 0 : SHAKE_DURATION;
     this.player.object.visible = false;
 
-    if (this.score > this.best) {
+    const isRecord = this.score > this.best;
+    if (isRecord) {
       this.best = this.score;
       localStorage.setItem(BEST_SCORE_KEY, String(this.best));
     }
@@ -199,7 +242,7 @@ export class Game {
     window.setTimeout(() => {
       if (this.state !== "gameover") return; // player may have restarted
       this.menuVisible = true;
-      this.hud.showGameOver(this.score, this.best);
+      this.hud.showGameOver(this.score, this.best, isRecord);
       if (this.room) this.room.reportScore(this.score);
       else this.hud.showRanking("vector-rush", this.score);
     }, 550);
@@ -212,26 +255,23 @@ export class Game {
 
     if (this.state === "playing") {
       this.elapsed += dt;
-      const speed = Math.min(BASE_SPEED + this.elapsed * SPEED_RAMP_PER_SEC, MAX_SPEED);
-      const dz = speed * dt;
+      const before = this.travelled;
+      this.travelled = distanceAt(this.elapsed);
 
-      this.player.update(dt, this.input.dirX, this.input.dirY);
-      this.space.scroll(dz);
-      this.trail.update(dt, this.player.enginePorts(), speed);
-
-      const events = this.spawner.update(dt, dz, this.player.x, this.player.y, this.player.object.position.z, this.score, speed);
-      for (const event of events) {
-        if (event === "hit") {
-          this.endGame();
-          break;
-        }
-        this.score++;
-        SoundEffects.playScore();
-      }
+      const fromX = this.player.x;
+      const fromY = this.player.y;
+      this.player.update(dt, this.input.dirX, this.input.dirY, this.layout);
+      this.space.scroll(this.travelled - before);
+      this.trail.update(dt, this.player.enginePorts(), speedAt(this.elapsed));
+      this.track.advance(this.travelled);
+      this.track.resolve(this.elapsed, dt, fromX, fromY, this.player.x, this.player.y, this.trackEvents);
       this.hud.setScore(this.score);
     } else if (this.state === "countdown") {
-      this.space.scroll(dt * 6);
+      this.space.scroll(dt * IDLE_SPEED);
       this.countdownTime += dt;
+      // El recorrido ya se ve durante la cuenta, acercandose despacio hasta la largada.
+      this.track.advance((this.countdownTime - COUNTDOWN_STEP * COUNTDOWN_LABELS.length) * IDLE_SPEED);
+      this.trail.update(dt, this.player.enginePorts(), IDLE_SPEED);
       const index = Math.floor(this.countdownTime / COUNTDOWN_STEP);
       if (index >= COUNTDOWN_LABELS.length) this.startGame();
       else if (index !== this.lastCountdownIndex) {
@@ -240,11 +280,16 @@ export class Game {
         this.hud.showCountdown(COUNTDOWN_LABELS[index]);
       }
     } else {
-      this.space.scroll(dt * 6);
+      this.space.scroll(dt * IDLE_SPEED);
     }
+
+    this.debris.update(dt, this.track.fields, this.layout);
+    this.lanes.update(this.track.fields, this.track.next, this.layout, this.state === "gameover");
+    this.cells.update(dt, this.track.fields);
 
     // Crash effects run in every state so the fireball/flash play over game-over.
     this.explosion.update(dt);
+    this.sparkle.update(dt);
     if (this.crashFlash.intensity > 0) {
       this.crashFlash.intensity = Math.max(0, this.crashFlash.intensity - dt * 140);
     }
@@ -258,18 +303,32 @@ export class Game {
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - dt);
       const mag = SHAKE_MAGNITUDE * (this.shakeTime / SHAKE_DURATION);
-      this.camera.position.set((Math.random() * 2 - 1) * mag, (Math.random() * 2 - 1) * mag, CAMERA_Z);
+      this.camera.position.set((Math.random() * 2 - 1) * mag, (Math.random() * 2 - 1) * mag, this.layout.cameraZ);
       this.camera.lookAt(0, 0, -1);
     } else if (this.camera.position.x !== 0 || this.camera.position.y !== 0) {
-      this.camera.position.set(0, 0, CAMERA_Z);
+      this.camera.position.set(0, 0, this.layout.cameraZ);
       this.camera.lookAt(0, 0, -1);
     }
+  }
+
+  /** Camara, niebla y corredor para el layout actual. */
+  private applyLayout(): void {
+    this.camera.position.set(0, 0, this.layout.cameraZ);
+    this.camera.lookAt(0, 0, -1);
+    const pull = this.layout.cameraZ - CAMERA_Z;
+    this.fog.near = FOG_NEAR + pull;
+    this.fog.far = FOG_FAR + pull;
+    this.space.setLayout(this.layout);
   }
 
   private readonly onResize = (): void => {
     const { innerWidth, innerHeight } = window;
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
+    // Con una corrida en curso no se gira el corredor: solo se reencuadra.
+    const running = this.state === "playing" || this.state === "countdown";
+    this.layout = computeLayout(this.camera.aspect, running ? this.layout.portrait : undefined);
+    this.applyLayout();
     this.renderer.setSize(innerWidth, innerHeight);
     this.composer.setSize(innerWidth, innerHeight);
     this.bloomPass.setSize(innerWidth, innerHeight);

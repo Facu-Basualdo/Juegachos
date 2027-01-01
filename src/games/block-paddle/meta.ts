@@ -1,21 +1,29 @@
 import type { GameEntry } from "../../games";
+import type { GameScoring } from "../../shared/scoring-core";
 
 export const meta: GameEntry = {
   id: "block-paddle",
   title: "Block Paddle",
-  description: "Movi la barra de izquierda a derecha para evitar que la pelota caiga. Cada rebote suma puntos y acelera la pelota.",
+  description:
+    "Rompé vitrales con un punto de luz. Encadená golpes sin volver a la barra para multiplicar los puntos y atajá las mejoras que caen.",
   path: "/games/block-paddle/",
-  controls: "Flechas o mové el mouse para desplazar la barra de lado a lado.",
+  controls: "Flechas, A/D, mouse o dedo para mover la barra. Espacio, clic o toque para soltar la pelota.",
   howTo: {
-    intro: "Mové la barra para que la pelota no se caiga. Cada rebote suma y la pelota acelera.",
+    intro: "Rompé todos los vidrios sin que se caiga la luz. Cada golpe sin volver a la barra vale más.",
     actions: [
-      { title: "Movimiento", icons: ["arrows-lr", "mouse", "swipe"] },
+      { title: "Mover", icons: ["arrows-lr", "ad", "mouse", "swipe"] },
+      { title: "Soltar", icons: ["space", "click", "tap"] },
     ],
   },
-  accent: "#64c8ff",
+  accent: "#f0b23c",
   category: "Arcade",
   order: 230,
   added: "2026-07-03",
   mobile: true,
 
+  // Quieta se pierde sola; el tope es para que un buen jugador no deje esperando a la sala.
+  roomTimeLimitSec: 240,
 };
+
+/** Temporada 2: paso de contar rebotes a romper vitrales; las marcas viejas no se comparan. */
+export const scoring: GameScoring = { direction: "higher", season: "2" };

@@ -1,640 +1,275 @@
-import { Ship } from "./Ship";
-import { Asteroid } from "./Asteroid";
-import { Laser } from "./Laser";
-import { Particle } from "./Particle";
+import { initRoomMode, type RoomMode } from "../../../shared/room/roomMode";
+import { BEST_KEY, COUNTDOWN_LABELS, COUNTDOWN_STEP } from "./constants";
+import { Effects } from "./Effects";
 import { Hud } from "./Hud";
 import { InputController } from "./InputController";
 import { SoundEffects } from "./SoundEffects";
-import { initRoomMode, type RoomMode } from "../../../shared/room/roomMode";
-import {
-  BEST_KEY,
-  COUNTDOWN_LABELS,
-  COUNTDOWN_STEP,
-  STAR_COUNT,
-  LASER_COOLDOWN,
-  MAX_LASERS,
-  ASTEROID_SPAWN_INTERVAL,
-  SHIP_ROTATION_SPEED,
-} from "./constants";
+import type { ShipControls } from "./sim/types";
+import { World } from "./sim/World";
+import { Backdrop } from "./view/Backdrop";
+import { BeamRenderer, tubePoint, type FrameLook } from "./view/BeamRenderer";
+import { Debris } from "./view/Debris";
+import { Scene } from "./view/Scene";
+import { TubeHud } from "./view/TubeHud";
 
-type State = "ready" | "countdown" | "playing" | "gameover";
+/** `dying` = el estallido final se ve entero antes del cartel. */
+type State = "ready" | "countdown" | "playing" | "dying" | "gameover";
 
-interface Star {
-  x: number;
-  y: number;
-  size: number;
-  alpha: number;
-  twinkleSpeed: number;
-}
-
-interface ScorePopup {
-  x: number;
-  y: number;
-  text: string;
-  alpha: number;
-  color: string;
-}
+const DYING_TIME = 1.25;
+/** El que venia disparando no reinicia sin querer apenas aparece el cartel. */
+const RESTART_GUARD = 0.7;
 
 export class Game {
   private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
+  private readonly world = new World();
+  private readonly beam: BeamRenderer;
+  private readonly scene: Scene;
+  private readonly backdrop = new Backdrop();
+  private readonly debris = new Debris();
+  private readonly tubeHud: TubeHud;
+  private readonly effects: Effects;
   private readonly hud: Hud;
-  private input!: InputController;
+  private readonly input: InputController;
   /** Modo sala (multijugador): activo solo con ?room= en la URL. */
   private readonly room: RoomMode | null;
 
   private state: State = "ready";
-  private score = 0;
-  private bestScore = 0;
-  private level = 1;
-
-  private ship!: Ship;
-  private asteroids: Asteroid[] = [];
-  private lasers: Laser[] = [];
-  private particles: Particle[] = [];
-  private stars: Star[] = [];
-  private scorePopups: ScorePopup[] = [];
-
-  // Frame management
-  private lastTime = 0;
-  private laserCooldownRemaining = 0;
-  private countdownTime = 0;
-  /** Last countdown index that played a tick, so each number sounds once. */
+  /** Segundos en el estado actual. */
+  private stateTime = 0;
+  private best = Number(localStorage.getItem(BEST_KEY) || 0);
   private lastCountdownIndex = -1;
-  private asteroidSpawnTimer = 0;
-
-  // Screen shake
-  private shakeTime = 0;
-  private shakeAmount = 0;
-
-  // Mouse control (desktop only; gated on pointerType === "mouse" so touch keeps
-  // using the on-screen buttons). Aim: the ship turns toward the cursor at its
-  // normal rotation speed. Left click shoots; right click (held) thrusts.
-  private mouseX = 0;
-  private mouseY = 0;
-  private mouseAimActive = false;
-  private mouseThrust = false;
+  private lastTime = performance.now();
+  private powerOn = 0;
+  private beatIn = 0;
+  private beatHigh = false;
+  private readonly controls: ShipControls = { turn: 0, aim: null, thrust: false, fire: false };
+  private readonly pointer = { x: 0, y: 0 };
+  private readonly look: FrameLook = { dt: 0, driftX: 0, driftY: 0, shakeX: 0, shakeY: 0, flash: [0, 0, 0], powerOn: 1 };
 
   constructor(container: HTMLElement) {
-    // Create canvas
     this.canvas = document.createElement("canvas");
     this.canvas.className = "game-canvas";
-    container.appendChild(this.canvas);
-    this.ctx = this.canvas.getContext("2d")!;
+    container.append(this.canvas);
+    this.beam = new BeamRenderer(this.canvas);
+    this.scene = new Scene(this.beam);
+    this.tubeHud = new TubeHud(this.beam);
+    this.effects = new Effects(this.debris, this.tubeHud);
 
-    // Initialize HUD
-    this.hud = new Hud(container, () => this.handleStartAction());
+    this.input = new InputController(this.canvas, container, () => this.handleStart());
+    this.hud = new Hud(container);
 
-    // En movil no hay Enter: el toque tiene que poder arrancar desde cualquier
-    // parte de la pantalla, no solo desde el boton del cartel. Va sobre el
-    // container (el overlay de inicio tapa al canvas) y se ignoran los <button>,
-    // que ya tienen su propio handler, para no arrancar dos veces.
+    // El toque arranca desde cualquier lado de la pantalla. Va sobre el container: el
+    // cartel de inicio tapa al canvas.
     container.addEventListener("pointerdown", (e) => {
-      if ((e.target as HTMLElement).closest("button")) return;
-      this.handleStartAction();
+      if ((e.target as HTMLElement).closest("button, a, input")) return;
+      this.handleStart();
     });
-    this.bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
-    this.hud.setBest(this.bestScore);
-    this.hud.showStart();
+    // Notebook tactil: el panel aparece con el primer dedo.
+    window.addEventListener("touchstart", () => this.showDeck(), { once: true, passive: true });
+    if (window.matchMedia("(pointer: coarse)").matches) document.body.classList.add("has-deck");
 
     this.room = initRoomMode("asteroids", {
-      getScore: () => this.score,
+      getScore: () => this.world.score,
       onStart: () => this.beginCountdown(),
     });
 
-    // Initialize entities
-    this.initGameObjects();
-
-    // Input Controller
-    this.input = new InputController(
-      container,
-      () => this.fireLaser(),
-      () => this.handleStartAction()
-    );
-
-    // Mouse control (desktop): aim toward cursor, left click fires, right click
-    // holds thrust. Touch is untouched (handled by the on-screen buttons).
-    this.canvas.addEventListener("pointermove", this.onPointerMove);
-    this.canvas.addEventListener("pointerdown", this.onPointerDown);
-    window.addEventListener("pointerup", this.onPointerUp);
-    this.canvas.addEventListener("contextmenu", this.onContextMenu);
-
-    // Resize canvas to fill window
-    this.resize();
     window.addEventListener("resize", this.resize);
-
-    // Initialise background stars
-    this.generateStarfield();
-
-    // Start game loop
-    this.lastTime = performance.now();
+    this.resize();
+    this.world.seedAttract();
+    this.hud.showStart(this.best);
+    if (!this.beam.ok) this.hud.showUnsupported();
     requestAnimationFrame(this.tick);
   }
 
-  private initGameObjects(): void {
-    const midX = window.innerWidth / 2;
-    const midY = window.innerHeight / 2;
-    this.ship = new Ship(midX, midY);
-    this.asteroids = [];
-    this.lasers = [];
-    this.particles = [];
-    this.scorePopups = [];
+  private showDeck(): void {
+    if (document.body.classList.contains("has-deck")) return;
+    document.body.classList.add("has-deck");
+    this.resize();
   }
 
-  private generateStarfield(): void {
-    this.stars = [];
-    for (let i = 0; i < STAR_COUNT; i++) {
-      this.stars.push({
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * window.innerHeight,
-        size: Math.random() * 1.5 + 0.5,
-        alpha: Math.random() * 0.8 + 0.2,
-        twinkleSpeed: Math.random() * 2 + 1,
-      });
-    }
+  private setState(state: State): void {
+    this.state = state;
+    this.stateTime = 0;
   }
 
-  private handleStartAction(): void {
-    // En modo sala se juega una sola partida por ronda: sin reintento.
-    if (this.state === "gameover" && this.room) return;
-    if (this.state === "ready" || this.state === "gameover") {
-      this.beginCountdown();
-    }
+  private handleStart(): void {
+    if (!this.beam.ok) return;
+    if (this.state === "gameover") {
+      // En una sala se juega una sola partida por ronda.
+      if (this.room || this.stateTime < RESTART_GUARD) return;
+    } else if (this.state !== "ready") return;
+    this.beginCountdown();
   }
 
   private beginCountdown(): void {
-    this.state = "countdown";
-    this.score = 0;
-    this.level = 1;
-    this.hud.setScore(0);
-    this.hud.hide();
-
-    // Re-initialize objects
-    this.initGameObjects();
-    this.ship.lives = 1;
-    this.hud.setLives(1);
-
-    // Spawn initial wave (more asteroids for higher base difficulty)
-    this.spawnAsteroidsWave(6);
-
-    this.countdownTime = COUNTDOWN_LABELS.length * COUNTDOWN_STEP;
+    this.setState("countdown");
     this.lastCountdownIndex = -1;
-  }
-
-  private startGameplay(): void {
-    this.state = "playing";
-    this.hud.showCountdown(null);
     this.hud.hide();
-    this.asteroidSpawnTimer = ASTEROID_SPAWN_INTERVAL;
+    this.world.reset();
+    this.debris.clear();
+    this.tubeHud.reset();
+    this.effects.reset();
+    this.input.release();
   }
 
-  private spawnAsteroidsWave(count: number): void {
-    const minSafeDist = 220; // Ensure asteroids spawn away from the ship
-    const sx = this.ship ? this.ship.x : window.innerWidth / 2;
-    const sy = this.ship ? this.ship.y : window.innerHeight / 2;
-
-    for (let i = 0; i < count; i++) {
-      let x = 0;
-      let y = 0;
-      let dist = 0;
-      let attempts = 0;
-
-      // Keep picking random coordinates until they are far enough from the ship
-      do {
-        x = Math.random() * window.innerWidth;
-        y = Math.random() * window.innerHeight;
-        dist = Math.sqrt((x - sx) * (x - sx) + (y - sy) * (y - sy));
-        attempts++;
-      } while (dist < minSafeDist && attempts < 100);
-
-      this.asteroids.push(new Asteroid(x, y, 3)); // 3 = Large
+  private finish(): void {
+    this.setState("gameover");
+    const score = this.world.score;
+    const isRecord = score > this.best;
+    if (isRecord) {
+      this.best = score;
+      localStorage.setItem(BEST_KEY, String(score));
     }
+    this.hud.showGameOver(score, this.best, this.world.wave, isRecord);
+    if (this.room) this.room.reportScore(score);
+    else this.hud.showRanking("asteroids", score);
   }
 
-  private onPointerMove = (e: PointerEvent): void => {
-    if (e.pointerType !== "mouse") return;
-    this.mouseX = e.clientX;
-    this.mouseY = e.clientY;
-    this.mouseAimActive = true;
+  /** El campo conserva el area y toma la forma del tubo (la pantalla menos el panel). */
+  private readonly resize = (): void => {
+    const w = window.innerWidth;
+    const full = window.innerHeight;
+    const portrait = full > w;
+    const deck = document.body.classList.contains("has-deck");
+    document.body.classList.toggle("deck-below", deck && portrait);
+    const h = deck && portrait ? full - this.input.deck.offsetHeight : full;
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
+    this.world.setAspect(w / h);
+    this.beam.resize(w, h, this.world.w, this.world.h);
+
+    const px = this.world.w / w;
+    const narrow = Math.min(w, h) < 560;
+    this.scene.px = px * (narrow ? 0.85 : 1);
+    this.tubeHud.px = px;
+    this.tubeHud.narrow = narrow;
+    // En una sala, la tira de arriba ocupa el centro: en pantallas angostas se baja todo.
+    const strip = new URLSearchParams(window.location.search).has("room") && w < 720;
+    this.tubeHud.top = strip ? 62 : 20;
+    this.tubeHud.leftTop = strip ? 66 : 62;
+    this.tubeHud.bottom = narrow ? 30 : 36;
   };
 
-  private onPointerDown = (e: PointerEvent): void => {
-    if (e.pointerType !== "mouse") return;
-    this.mouseX = e.clientX;
-    this.mouseY = e.clientY;
-    this.mouseAimActive = true;
-    if (e.button === 2) {
-      this.mouseThrust = true;
-    } else if (e.button === 0) {
-      this.fireLaser();
-    }
-  };
-
-  private onPointerUp = (e: PointerEvent): void => {
-    if (e.pointerType !== "mouse") return;
-    if (e.button === 2) this.mouseThrust = false;
-  };
-
-  private onContextMenu = (e: Event): void => {
-    // Right click is "thrust" during play; suppress the browser menu.
-    e.preventDefault();
-  };
-
-  /** Rotates the ship toward an absolute angle, capped at its turn rate so mouse
-   *  aim keeps the same maneuverability limit as the keyboard. */
-  private aimToward(targetAngle: number, dt: number): void {
-    let diff = targetAngle - this.ship.angle;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // shortest signed delta
-    const maxStep = SHIP_ROTATION_SPEED * dt;
-    if (Math.abs(diff) <= maxStep) this.ship.angle = targetAngle;
-    else this.ship.angle += Math.sign(diff) * maxStep;
-  }
-
-  private fireLaser(): void {
-    if (this.state !== "playing") return;
-    if (this.lasers.length >= MAX_LASERS) return;
-    if (this.laserCooldownRemaining > 0) return;
-
-    // Laser position starts at ship nose
-    const noseLength = this.ship.radius * 1.2;
-    const lx = this.ship.x + Math.cos(this.ship.angle) * noseLength;
-    const ly = this.ship.y + Math.sin(this.ship.angle) * noseLength;
-
-    this.lasers.push(new Laser(lx, ly, this.ship.angle, this.ship.vx, this.ship.vy));
-    this.laserCooldownRemaining = LASER_COOLDOWN;
-
-    SoundEffects.playLaser();
-  }
-
-  private triggerScreenShake(amount: number, duration: number): void {
-    this.shakeAmount = amount;
-    this.shakeTime = duration;
-  }
-
-  private handlePlayerDeath(): void {
-    this.ship.lives--;
-    this.hud.setLives(this.ship.lives);
-
-    // Create a spectacular explosion of cian ship fragments
-    for (let i = 0; i < 40; i++) {
-      this.particles.push(new Particle(this.ship.x, this.ship.y, "#00f3ff"));
-    }
-
-    this.triggerScreenShake(20, 0.6);
-    SoundEffects.playLoseLife();
-
-    if (this.ship.lives <= 0) {
-      this.state = "gameover";
-      if (this.score > this.bestScore) {
-        this.bestScore = this.score;
-        localStorage.setItem(BEST_KEY, String(this.bestScore));
-        this.hud.setBest(this.bestScore);
-      }
-      this.hud.showGameOver(this.score, this.bestScore);
-      if (this.room) this.room.reportScore(this.score);
-      else this.hud.showRanking("asteroids", this.score);
-    } else {
-      // Clean up nearby asteroids so user doesn't die immediately on respawn
-      const safeRadius = 150;
-      const midX = window.innerWidth / 2;
-      const midY = window.innerHeight / 2;
-
-      this.asteroids = this.asteroids.filter((ast) => {
-        const d = Math.sqrt((ast.x - midX) * (ast.x - midX) + (ast.y - midY) * (ast.y - midY));
-        if (d < safeRadius) {
-          // Relocate the asteroid rather than deleting it
-          let newX = 0;
-          let newY = 0;
-          let newD = 0;
-          let attempts = 0;
-          do {
-            newX = Math.random() * window.innerWidth;
-            newY = Math.random() * window.innerHeight;
-            newD = Math.sqrt((newX - midX) * (newX - midX) + (newY - midY) * (newY - midY));
-            attempts++;
-          } while (newD < safeRadius + 50 && attempts < 100);
-
-          ast.x = newX;
-          ast.y = newY;
-        }
-        return true;
-      });
-
-      this.ship.reset(midX, midY);
-    }
-  }
-
-  private spawnScorePopup(x: number, y: number, points: number, color: string): void {
-    this.scorePopups.push({
-      x,
-      y,
-      text: `+${points}`,
-      alpha: 1.0,
-      color,
-    });
-  }
-
-  private resize = (): void => {
-    // Correct canvas layout for high density displays
-    const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = window.innerWidth * dpr;
-    this.canvas.height = window.innerHeight * dpr;
-    this.ctx.scale(dpr, dpr);
-    this.generateStarfield();
-  };
-
-  private tick = (now: number): void => {
-    // Calculate delta time in seconds, clamp to prevent large jumps
-    let dt = (now - this.lastTime) / 1000;
-    this.lastTime = now;
-    if (dt > 0.1) dt = 0.1;
-
-    this.update(dt);
-    this.draw();
-
+  private readonly tick = (now: number): void => {
     requestAnimationFrame(this.tick);
+    const real = Math.max(0, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+    const dt = Math.min(0.1, real);
+    this.stateTime += dt;
+    this.update(dt);
+    this.draw(dt, real);
   };
 
   private update(dt: number): void {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-
-    // 1. Update Screenshake
-    if (this.shakeTime > 0) {
-      this.shakeTime -= dt;
-      if (this.shakeTime < 0) this.shakeTime = 0;
-    }
-
-    // 2. Update Twinkling Background Stars
-    this.stars.forEach((star) => {
-      // Twinkle effect (sine wave alpha variation)
-      star.alpha += Math.sin(performance.now() / 200 * star.twinkleSpeed) * 0.01;
-      star.alpha = Math.max(0.1, Math.min(1.0, star.alpha));
-
-      // Drift stars opposite to ship velocity to create 3D parallax scrolling
-      star.x -= this.ship.vx * dt * 0.07;
-      star.y -= this.ship.vy * dt * 0.07;
-
-      // Wrap stars
-      if (star.x < 0) star.x += width;
-      if (star.x > width) star.x -= width;
-      if (star.y < 0) star.y += height;
-      if (star.y > height) star.y -= height;
-    });
-
-    // 3. Handle Countdown State
-    if (this.state === "countdown") {
-      this.countdownTime -= dt;
-      if (this.countdownTime <= 0) {
-        this.startGameplay();
-      } else {
-        const totalDuration = COUNTDOWN_LABELS.length * COUNTDOWN_STEP;
-        const elapsedTime = totalDuration - this.countdownTime;
-        const stepIdx = Math.floor(elapsedTime / COUNTDOWN_STEP);
-        const index = Math.max(0, Math.min(COUNTDOWN_LABELS.length - 1, stepIdx));
+    const { world } = this;
+    switch (this.state) {
+      case "countdown": {
+        const index = Math.floor(this.stateTime / COUNTDOWN_STEP);
+        if (index >= COUNTDOWN_LABELS.length) {
+          this.hud.showCountdown(null);
+          this.setState("playing");
+          this.beatIn = 0;
+          world.begin();
+          break;
+        }
         if (index !== this.lastCountdownIndex) {
           this.lastCountdownIndex = index;
           SoundEffects.playCountdownTick();
+          this.hud.showCountdown(COUNTDOWN_LABELS[index]);
         }
-        this.hud.showCountdown(COUNTDOWN_LABELS[index]);
+        break;
       }
-      return;
+      case "playing":
+        this.readControls();
+        world.update(dt, this.controls);
+        this.beat(dt);
+        this.exhaust(dt);
+        if (world.over) this.setState("dying");
+        break;
+      case "dying":
+        world.drift(dt);
+        if (this.stateTime >= DYING_TIME) this.finish();
+        break;
+      default:
+        world.drift(dt);
     }
+    for (const e of world.events) if (e.type === "waveStart") this.backdrop.travel(e.wave);
+    this.effects.consume(world);
+    this.effects.update(dt);
+    this.debris.update(dt);
+    this.tubeHud.update(dt, world.score);
 
-    // 4. Update Ship Controls & Physics
-    if (this.state === "playing") {
-      this.ship.isThrusting = false;
+    const playing = this.state === "playing";
+    const ship = world.ship;
+    this.backdrop.update(dt, playing && ship.alive ? ship.vx : 0, playing && ship.alive ? ship.vy : 0);
+    SoundEffects.setLoops(
+      playing && ship.alive && ship.thrusting,
+      playing && world.enemies.some((e) => e.kind === "saucer" && e.trace <= 0),
+    );
+  }
 
-      const rotatingByKey = this.input.rotateLeft || this.input.rotateRight;
-      if (this.input.rotateLeft) {
-        this.ship.rotate(-1, dt);
-      }
-      if (this.input.rotateRight) {
-        this.ship.rotate(1, dt);
-      }
-      // Mouse aim takes over only when no rotation key is held.
-      if (!rotatingByKey && this.mouseAimActive) {
-        const targetAngle = Math.atan2(this.mouseY - this.ship.y, this.mouseX - this.ship.x);
-        this.aimToward(targetAngle, dt);
-      }
-      if (this.input.thrust || this.mouseThrust) {
-        this.ship.applyThrust(dt);
-
-        // Sound effect (brief periodic rumbles)
-        if (Math.random() < 0.25) {
-          SoundEffects.playThrust();
-        }
-
-        // Spawn flickering exhaust particles
-        const angleBehind = this.ship.angle + Math.PI;
-        const rearDist = this.ship.radius * 0.6;
-        const rx = this.ship.x + Math.cos(angleBehind) * rearDist;
-        const ry = this.ship.y + Math.sin(angleBehind) * rearDist;
-
-        // Spread directions
-        const p = new Particle(rx, ry, "#ff8a3d", true);
-        const spreadAngle = angleBehind + (Math.random() * 0.5 - 0.25);
-        const speed = Math.random() * 150 + 100;
-        p.setVelocity(
-          Math.cos(spreadAngle) * speed + this.ship.vx * 0.5,
-          Math.sin(spreadAngle) * speed + this.ship.vy * 0.5
-        );
-        this.particles.push(p);
-      }
-
-      this.ship.update(dt, width, height);
-
-      // Decrement laser cooldown
-      if (this.laserCooldownRemaining > 0) {
-        this.laserCooldownRemaining -= dt;
-      }
-
-      // Periodically spawn new asteroids
-      this.asteroidSpawnTimer -= dt;
-      if (this.asteroidSpawnTimer <= 0) {
-        this.spawnAsteroidsWave(1);
-        this.asteroidSpawnTimer = ASTEROID_SPAWN_INTERVAL;
-      }
-    }
-
-    // 5. Update Lasers
-    this.lasers.forEach((laser) => laser.update(dt, width, height));
-    this.lasers = this.lasers.filter((laser) => !laser.isExpired());
-
-    // 6. Update Asteroids
-    this.asteroids.forEach((ast) => ast.update(dt, width, height));
-
-    // 7. Update Particles
-    this.particles.forEach((part) => part.update(dt, width, height));
-    this.particles = this.particles.filter((part) => !part.isDead());
-
-    // 8. Update Score Popups
-    this.scorePopups.forEach((popup) => {
-      popup.y -= 40 * dt; // float up
-      popup.alpha -= 1.0 * dt; // fade out in 1s
-    });
-    this.scorePopups = this.scorePopups.filter((p) => p.alpha > 0);
-
-    // 9. Handle Collisions
-    if (this.state === "playing") {
-      this.checkCollisions();
+  private readControls(): void {
+    const { controls, input, world } = this;
+    controls.turn = input.turn;
+    controls.thrust = input.thrust;
+    controls.fire = input.takeFire();
+    controls.aim = null;
+    if (input.aiming && controls.turn === 0) {
+      // El mouse apunta a lo que se ve: se deshace la curva del vidrio.
+      tubePoint(input.mouseX / this.canvas.clientWidth, input.mouseY / this.canvas.clientHeight, this.pointer);
+      const dx = this.pointer.x * world.w - world.ship.x;
+      const dy = this.pointer.y * world.h - world.ship.y;
+      if (dx * dx + dy * dy > 100) controls.aim = Math.atan2(dy, dx);
     }
   }
 
-  private checkCollisions(): void {
-    // Collision checking: Lasers vs Asteroids
-    for (let lIdx = this.lasers.length - 1; lIdx >= 0; lIdx--) {
-      const laser = this.lasers[lIdx];
-      let laserRemoved = false;
-
-      for (let aIdx = this.asteroids.length - 1; aIdx >= 0; aIdx--) {
-        const asteroid = this.asteroids[aIdx];
-
-        if (asteroid.collidesWithCircle(laser.x, laser.y, laser.radius)) {
-          // Hit! Remove laser & asteroid
-          this.lasers.splice(lIdx, 1);
-          laserRemoved = true;
-
-          // Split asteroid
-          const debris = asteroid.split();
-          this.asteroids.splice(aIdx, 1);
-          this.asteroids.push(...debris);
-
-          // Add score
-          this.score += asteroid.scoreValue;
-          this.hud.setScore(this.score);
-
-          // Trigger sound and visual explosion
-          SoundEffects.playExplosion(asteroid.size);
-          this.triggerScreenShake(asteroid.size * 3.5, 0.25);
-          this.spawnScorePopup(asteroid.x, asteroid.y, asteroid.scoreValue, asteroid.color);
-
-          // Spawn explosion debris particles
-          const particleCount = asteroid.size === 3 ? 20 : asteroid.size === 2 ? 14 : 8;
-          for (let p = 0; p < particleCount; p++) {
-            this.particles.push(new Particle(asteroid.x, asteroid.y, asteroid.color));
-          }
-
-          break; // break inner loop since laser hit something and is removed
-        }
-      }
-      if (laserRemoved) continue;
-    }
-
-    // Collision checking: Ship vs Asteroids
-    if (!this.ship.isInvulnerable() && this.ship.lives > 0) {
-      for (let aIdx = 0; aIdx < this.asteroids.length; aIdx++) {
-        const asteroid = this.asteroids[aIdx];
-        if (asteroid.collidesWithCircle(this.ship.x, this.ship.y, this.ship.radius)) {
-          // Crash!
-          this.handlePlayerDeath();
-          break; // only die once per tick
-        }
-      }
-    }
-
-    // 10. Check if level is cleared (no asteroids remaining)
-    if (this.asteroids.length === 0) {
-      this.level++;
-      SoundEffects.playLevelUp();
-      // Spawn a wave with more asteroids (steeper progression curve)
-      this.spawnAsteroidsWave(4 + this.level * 2);
-      // Give ship brief invulnerability boost
-      this.ship.invulnerableTime = 2.0;
-    }
+  /** El latido: se acelera con lo que va durando la oleada y con lo llena que esta. */
+  private beat(dt: number): void {
+    this.beatIn -= dt;
+    if (this.beatIn > 0 || !this.world.ship.alive) return;
+    const crowd = Math.min(1, (this.world.rocks.length + this.world.enemies.length * 3) / 24);
+    this.beatIn = (1.05 - 0.5 * crowd) / Math.min(1.5, this.world.pressure);
+    this.beatHigh = !this.beatHigh;
+    SoundEffects.playBeat(this.beatHigh);
   }
 
-  private draw(): void {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+  private exhaustDebt = 0;
 
-    this.ctx.save();
-
-    // Apply Screen Shake
-    if (this.shakeTime > 0) {
-      const currentShake = (this.shakeTime / 0.6) * this.shakeAmount; // fade shake out
-      const dx = (Math.random() * 2 - 1) * currentShake;
-      const dy = (Math.random() * 2 - 1) * currentShake;
-      this.ctx.translate(dx, dy);
-    }
-
-    // Clear Screen
-    this.ctx.fillStyle = "#020205";
-    this.ctx.fillRect(0, 0, width, height);
-
-    // Draw grid lines for premium cyber aesthetic
-    this.drawSpaceGrid();
-
-    // 1. Draw Starfield
-    this.stars.forEach((star) => {
-      this.ctx.save();
-      this.ctx.fillStyle = `rgba(255, 255, 255, ${star.alpha})`;
-      this.ctx.beginPath();
-      this.ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.restore();
-    });
-
-    // 2. Draw Particles
-    this.particles.forEach((part) => part.draw(this.ctx));
-
-    // 3. Draw Lasers
-    this.lasers.forEach((laser) => laser.draw(this.ctx));
-
-    // 4. Draw Asteroids
-    this.asteroids.forEach((asteroid) => asteroid.draw(this.ctx));
-
-    // 5. Draw Ship
-    if (this.state === "playing" || this.state === "countdown") {
-      this.ship.draw(this.ctx);
-    }
-
-    // 6. Draw Score Popups
-    this.scorePopups.forEach((popup) => {
-      this.ctx.save();
-      this.ctx.globalAlpha = popup.alpha;
-      this.ctx.fillStyle = popup.color;
-      this.ctx.font = "bold 15px 'Courier New', Courier, monospace";
-      this.ctx.shadowBlur = 6;
-      this.ctx.shadowColor = popup.color;
-      this.ctx.fillText(popup.text, popup.x, popup.y);
-      this.ctx.restore();
-    });
-
-    this.ctx.restore();
+  private exhaust(dt: number): void {
+    const s = this.world.ship;
+    if (!s.alive || !s.thrusting) return;
+    this.exhaustDebt += dt * 55;
+    const n = Math.floor(this.exhaustDebt);
+    this.exhaustDebt -= n;
+    if (n === 0) return;
+    const c = Math.cos(s.angle);
+    const k = Math.sin(s.angle);
+    this.debris.sparks(s.x - c * 20, s.y - k * 20, n, 230, 0.4, [0.3, 0.55, 1], 0.8, s.angle + Math.PI, 0.55, s.vx * 0.5, s.vy * 0.5);
   }
 
-  private drawSpaceGrid(): void {
-    const spacing = 100;
-    this.ctx.save();
-    this.ctx.strokeStyle = "rgba(0, 243, 255, 0.02)"; // very subtle neon cyan grid
-    this.ctx.lineWidth = 1;
+  private draw(dt: number, real: number): void {
+    if (!this.beam.ok) return;
+    const { world, beam, scene, look } = this;
+    this.powerOn = Math.min(1, this.powerOn + dt / 0.55);
+    beam.begin();
+    scene.defaultWidth();
+    this.backdrop.draw(beam, world.w, world.h, this.scene.px);
+    scene.defaultWidth();
 
-    // Draw vertical lines
-    for (let x = 0; x < window.innerWidth; x += spacing) {
-      this.ctx.beginPath();
-      this.ctx.moveTo(x, 0);
-      this.ctx.lineTo(x, window.innerHeight);
-      this.ctx.stroke();
-    }
+    const inRun = this.state === "countdown" || this.state === "playing" || this.state === "dying";
+    // En la cuenta, el haz traza la nave; recien con el YA se trazan las rocas.
+    scene.shipReveal = this.state === "countdown" ? Math.min(1, this.stateTime / 1.6) : 1;
+    scene.draw(world, this.debris, dt, inRun);
+    if (inRun) this.tubeHud.draw(world, this.best);
 
-    // Draw horizontal lines
-    for (let y = 0; y < window.innerHeight; y += spacing) {
-      this.ctx.beginPath();
-      this.ctx.moveTo(0, y);
-      this.ctx.lineTo(window.innerWidth, y);
-      this.ctx.stroke();
-    }
-    this.ctx.restore();
-  }
-
-  public destroy(): void {
-    window.removeEventListener("resize", this.resize);
-    this.canvas.removeEventListener("pointermove", this.onPointerMove);
-    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
-    window.removeEventListener("pointerup", this.onPointerUp);
-    this.canvas.removeEventListener("contextmenu", this.onContextMenu);
-    this.input.destroy();
-    this.canvas.remove();
+    look.dt = Math.max(0.001, Math.min(0.2, real));
+    const side = Math.min(world.w, world.h);
+    look.driftX = (this.backdrop.driftX * 0.05) / side;
+    look.driftY = (this.backdrop.driftY * 0.05) / side;
+    look.shakeX = this.effects.shakeX;
+    look.shakeY = this.effects.shakeY;
+    look.flash = this.effects.flash;
+    look.powerOn = 1 - Math.pow(1 - this.powerOn, 3);
+    beam.present(look);
   }
 }

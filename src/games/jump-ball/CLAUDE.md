@@ -1,102 +1,103 @@
-# Jump Ball
+# Bounce Rush (`jump-ball`)
 
-3D Subway-Surfers-style endless runner. A solid-colored ball hops forward
-automatically along a stream of floating platforms; the player only switches
-between three lanes (left/right) to stay on a platform. Miss a platform and the
-ball falls into the gap — game over. Chase camera behind and above the ball.
-Built with **Three.js** (see the repo's `threejs-*` skills).
+Corredor infinito en 3D (Three.js) sobre islas flotantes al atardecer. La bola salta sola y
+el jugador solo la lleva a izquierda o derecha para caer siempre en una isla. El que no le
+emboca a ninguna se cae al mar de nubes. Arte: `DESIGN.md` ("Last Light Archipelago").
 
-## Module layout
+Puntaje = metros de la ultima isla pisada + 10 por gema (`POINTS_PER_GEM`). **Temporada 2**
+del ranking (`season: "2"` en `meta.ts`, record local en `jump-ball:best:2`): antes se
+contaban filas y los numeros no se comparan.
 
-- `main.ts` — entry point, mounts `Game` into `#app`.
-- `game/Game.ts` — owns scene/camera/renderer/lights, the chase camera, the
-  `ready → playing → gameover` state machine and the `setAnimationLoop` tick.
-  Also owns world scroll, speed ramp, landing detection and scoring.
-- `game/Ball.ts` — the player sphere: lane easing, the automatic sine-arc hop
-  height, and the death-fall. Owns its own mesh.
-- `game/Track.ts` — the streaming stepping-stone track: a pool of platform rows
-  that scroll toward the camera and recycle to the back, plus lane-occupancy
-  generation, the `laneOccupied(row, lane)` query and `landedLane(row, x)` (see
-  "One lane test" below).
-- `game/InputController.ts` — steering input plus an `onAnyInput` start/restart
-  signal. Keyboard: hold Left/A or Right/D (`getSteerDir` returns -1/0/1).
-  Mouse/touch: the ball follows the cursor's horizontal position
-  (`getPointerTargetX` maps screen X to a target lane X; screen edges map to the
-  outer lanes). **Last input wins**: pressing a steer key nulls `pointerTargetX`
-  so mouse-follow stops until the mouse moves again — otherwise releasing a key
-  snapped the ball back to the cursor and keyboard steering felt dead. `Game.ts`
-  uses `getSteerDir` while a key is held, else follows the pointer target if set.
-- `game/Hud.ts` — DOM overlay (live score, start / game-over screens).
-- `game/SoundEffects.ts` — synthesized Web Audio effects (bounce on each
-  landing, descending swoop on the death-fall), no assets.
-- `game/constants.ts` — all tunable values (layout, speeds, camera, colors).
-  **Tune here first** before touching logic.
+## Modulos
 
-## How the motion works
+Logica (`game/`), sin nada de Three.js ni DOM, asi se puede simular en Node:
 
-**The ball never actually moves forward or up in world space.** It stays at
-`z = 0`; the whole `Track` scrolls toward the camera (`worldScroll` grows) and
-rows past the camera recycle to the back. Coordinates: forward is `-Z`, lanes
-are along `X` at `-LANE_X, 0, +LANE_X`, platform top surfaces sit at `y = 0`.
+- `constants.ts`: todos los numeros. Ajustar aca primero.
+- `pace.ts`: el ritmo como funciones puras del tiempo: duracion del salto, velocidad,
+  distancia (integral exacta), dificultad y cuanto puede pedir un cruce.
+- `course.types.ts`: `Row`, `Tile`, `Gem` y `tileX` (donde esta una isla en un instante).
+- `patterns.ts`: los tramos (sendero, curva, zigzag, bifurcacion, galope, campo, hongos,
+  desvio, lajas, balsas, zarzal, respiro) y la version facil de cada especial.
+- `Course.ts`: encadena patrones desde una semilla y **comprueba cada uno**.
+- `Run.ts`: una partida: avance, movimiento lateral, aterrizajes, gemas y muerte.
+- `rng.ts`: mulberry32 y semilla desde texto.
 
-**The hop is a synced sine arc, not gravity.** `hopPhase = fract(worldScroll /
-ROW_DEPTH)` drives `y = BALL_RADIUS + sin(π·phase)·HOP_HEIGHT`, so the ball is
-on a platform exactly when a row is under it (`phase = 0`) and at its apex
-between rows. This can't tunnel and stays perfectly in sync with the rows at any
-speed. Speed ramps with `elapsed` up to `MAX_SPEED` (Subway-style).
+Lo demas: `Game.ts` (estados y bucle), `InputController.ts`, `Hud.ts`, `SoundEffects.ts`,
+`tips.ts` (aviso de cada especial, solo en las 3 primeras partidas que aparece).
 
-**Landing = a new row crossing `z = 0`.** `currentRow = floor(worldScroll /
-ROW_DEPTH)`; when it increments, that row is scored and checked. `Ball.lane` is
-the *logical* target lane (updated instantly on steer, independent of the
-visual X easing), so a steer registered anytime during the row counts at
-landing.
+Dibujo (`game/view/`): `atmosphere.ts` (paleta por momento del dia y uniforms compartidos
+por todos los materiales), `worldMaterial.ts` (material unico de lo solido + `Batch`, la
+malla instanciada que se rellena cada cuadro), `MeshBuilder.ts`, `pieces.ts` (baldosas y
+gema), `landmarks.ts` (islas del paisaje), `IslandField.ts` (dibuja las filas), `Scenery.ts`
+(paisaje en tres capas y nubes sueltas), `Sky.ts` (cupula y mar de nubes), `Ball.ts`,
+`Trail.ts`, `LandingMarker.ts`, `Particles.ts`, `Halos.ts`, `CameraRig.ts`.
 
-## Non-obvious decisions
+## Como funciona
 
-**One lane test, not two.** `PLATFORM_WIDTH` (2.7) is wider than the lane
-spacing `LANE_X` (2.0), so a tile's span (±1.35 around its lane center) reaches
-past the neighbouring lane's center and adjacent tiles overlap. Any "which lane
-is the ball on" answer computed by rounding X to the nearest lane center is
-therefore *not* the same answer as "which tile is under the ball", and the two
-disagree exactly on a tile's outer edge. `Track.landedLane(row, x)` is the
-single source of truth: it returns the occupied lane whose span contains X
-(closest center wins when two overlap), `null` for a miss (fall) and `undefined`
-for an unknown row (missing rows default to safe). Both the death check and the
-white landing paint read it — when the paint used its own `Math.round(x /
-LANE_X)` instead, landing on a tile edge painted the empty neighbour and the
-tile you were standing on stayed green.
+**Todo el avance depende del tiempo.** El jugador no controla la velocidad, asi que el
+segundo exacto en que se pisa cada fila (`row.t`) se conoce al generarla y `row.z` sale de
+`distanceAt(row.t)`. El salto dura de 0,59 s al empezar a 0,38 s y despues de los 130 s se
+sigue acortando despacio hasta 0,31. La bola esta siempre en `z = 0`; las filas se dibujan
+en `distancia - row.z`.
 
-**No dead-end levels.** `Track.generateLanes` guarantees that every occupied
-lane in a row has a reachable platform (same or ±1 lane) in the next row, so a
-surviving player can *always* continue with at most one lane change per row.
-Rows are generated in ascending index order using the previous row's occupancy
-from the `occupancy` map; recycled rows always take the next sequential index so
-the lookback stays valid.
+**El recorrido se valida, no se supone.** `hopLoad` mide que parte del salto se va en cruzar
+a fondo de una isla a otra, aterrizando comodo y no en el borde. `Course.passable` exige que
+desde CADA isla pisable (tambien las de la ruta dificil) salga un salto que entre en
+`loadLimit` (50% al principio, 80% como techo). Si un patron no pasa se vuelve a tirar; si
+ninguna tirada sirve va `puente`, que en la practica no sale nunca. No hay callejones.
 
-**Occupancy lives in a `Map<rowIndex, boolean[3]>`**, set on (re)generation and
-deleted on recycle. `laneOccupied` defaults missing rows to *safe* so a lookup
-race can't cause a bogus death.
+**Todo patron termina en UNA isla firme**, asi cualquiera sigue a cualquiera. Un patron nuevo
+tiene que respetar eso, y agregarse a `OPTIONS` en `Course.ts` con sus pesos.
 
-**Shadows are the landing cue.** A single shadow-casting `DirectionalLight`
-(roughly overhead) drops the ball's shadow onto the platforms; its shadow camera
-is a tight ortho box around the origin since the ball never leaves `z ≈ 0`. Only
-the ball casts; platforms only receive.
+**Un solo test de suelo:** `tileUnder(row, x, t)` decide la muerte, el aro de aterrizaje y la
+sombra. Si alguno usara su propia cuenta, la pantalla mentiria.
 
-**Fog hides the spawn edge.** `FOG_FAR` (62) sits just inside the farthest
-row's distance so rows fade in rather than pop. When retuning `VISIBLE_ROWS`,
-`ROW_DEPTH` or `FOG_FAR`, sanity-check them together.
+**Independiente de los fps:** `Run.advance` corta el paso en el instante exacto de cada
+aterrizaje e interpola `x` en el de cada gema.
 
-**`dt` is clamped** (`MAX_DT`) so a tab-switch/hitch can't advance the scroll a
-huge step and skip past a row's landing check.
+## Baldosas especiales
 
-**Enter-to-start countdown.** From the start or game-over screen, Enter / space
-(wired in `Hud`) or a steer input enters a `countdown` state that shows
-3 / 2 / 1 / YA (`COUNTDOWN_LABELS`, `COUNTDOWN_STEP` seconds each, in `Game.ts`)
-before play begins. During the countdown the ball idle-bobs and the track is
-frozen (no scroll) so `worldScroll` / `lastLandedRow` don't drift; `startGame()`
-resets them to 0 at the transition. `Hud.showCountdown(text | null)` renders the
-big centered label (styled by `.countdown` in `style.css`).
+Cada una entra con una presentacion facil (`UNLOCK`, `LESSONS`) y recien despues se mezcla.
 
-## Room mode (multiplayer)
+- **Hongo** (9 s): salto de dos tiempos, pasa por arriba de la fila siguiente. Las gemas en
+  el aire son solo para el que salto desde el hongo.
+- **Laja** (22 s): se rompe al pisarla **y se lleva a la siguiente de su hilera** (`column`),
+  atadas por piedritas. Como la bola nunca vuelve atras, romperse sola no cambiaria nada: lo
+  que obliga a decidir es la de adelante. Las gemas estan en una sola de las dos alternancias.
+- **Balsa** (36 s): va y viene por una soga que muestra hasta donde llega.
+- **Zarza** (52 s): pincha. Su zona es mas chica que el dibujo, y si se superpone con una isla
+  gana la isla.
 
-Wired to the shared party mode: the constructor calls `initRoomMode("jump-ball", { getScore: () => this.score })` (see root `CLAUDE.md`, "Salas (multiplayer rooms)"). With `?room=` in the URL the game-over reports the score to the room instead of the global ranking, and the restart input is blocked (one run per round). Without the param nothing changes.
+## Detalles que no son obvios
+
+- **Aterrizaje:** el aro esta en la fila a la que va a caer la bola (dos adelante desde un
+  hongo). Lleno sobre suelo, cortado y con cruz sobre el vacio o una zarza. En una balsa usa
+  donde esta ahora, no donde va a estar: si no, el aro y el dibujo se contradicen.
+- **No hay mapas de sombras.** El sol esta de frente y la sombra real caeria hacia la camara,
+  que es justo la que no sirve para aterrizar.
+- **Las instancias no pueden llevar escala negativa** (se dan vuelta las caras): la variedad
+  sale de girar PI, por eso los puntos de los costados del contorno estan fijos en radio 1.
+- **La largada ocupa los tres carriles** y `InputController.reset()` olvida el puntero al
+  largar: nadie pierde por donde tenia el mouse cuando termino la cuenta.
+- **El puntero se escucha en el container**, no en el canvas: el dedo que arranca se apoya en
+  el overlay. Gana el ultimo control usado (una tecla suelta al mouse hasta que se mueva).
+- **Camara:** `CameraRig` mezcla un plano apaisado y uno para el celu parado segun la
+  proporcion. Si cambia `LANE_X`, revisar que los tres carriles entren a 390x844.
+- **El dia dura 2900 m** y vuelve a empezar; depende de los metros.
+- `prefers-reduced-motion` apaga la sacudida y la apertura del lente.
+
+## Modo sala
+
+`initRoomMode` con `getScore` / `onStart`, una partida por ronda. La semilla es
+`codigo:ronda`, asi que **todos corren el mismo recorrido** (la revancha, que vuelve a la
+ronda 1, lo repite). Quieto se pierde solo (entre 2 y 22 s medidos), no necesita
+`roomTimeLimitSec`.
+
+## Ajustar la dificultad
+
+La logica corre en Node (empaquetar `Run.ts` con rolldown). Medido con un piloto con retraso
+de reaccion, error de punteria y distracciones, 2000 partidas por perfil: novato, mediana
+57 s; medio, 108 s; bueno, 204 s. Un piloto sin errores llega a 400 s en 300 de 300
+semillas. Los perfiles son supuestos: sirven para comparar cambios, no para predecir a una
+persona. Al tocar patrones o `pace.ts`, volver a medir las dos cosas: que el piloto perfecto
+pase siempre y que el riesgo por tramo suba parejo.

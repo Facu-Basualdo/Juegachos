@@ -1,5 +1,11 @@
+/* Cuaderno de viaje: papel, tinta y letra de libro. Ver DESIGN.md. */
 :root {
   color-scheme: light;
+  --ink: #2b1d2b;
+  --paper: #fbf1da;
+  --paper-shade: #ecdcb8;
+  --red: #c42f2b;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
 }
 
 * {
@@ -13,106 +19,337 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #4ec0e6;
-  font-family: "Consolas", "Courier New", monospace;
+  background: #a5d8e0;
+  font-family: var(--serif);
+  color: var(--ink);
 }
 
 #app {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .game-canvas {
   display: block;
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   touch-action: none;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* --- En vuelo --- */
 .hud {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   z-index: 10;
 }
 
 .hud__score {
-  margin-top: 40px;
-  font-size: 56px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  color: #fff;
-  text-shadow:
-    2px 2px 0 #c98a1e,
-    -2px 2px 0 #c98a1e,
-    0 4px 8px rgba(0, 0, 0, 0.35);
+  position: absolute;
+  top: max(4px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.hud__score canvas {
+  display: block;
+}
+
+.hud__score.is-bumped canvas {
+  animation: bump 0.22s ease-out;
 }
 
 .hud__best {
-  margin-top: 6px;
-  font-size: 13px;
-  letter-spacing: 3px;
-  color: #fff;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-  opacity: 0.9;
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: 16px;
+  padding: 3px 11px 4px;
+  font-size: 16px;
+  font-style: italic;
+  font-weight: 600;
+  background: var(--paper);
+  border-radius: 2px;
+  transform: rotate(1.2deg);
+  box-shadow: 2px 3px 0 rgba(43, 29, 43, 0.22);
 }
 
+.hud__best:empty,
+.is-hidden {
+  visibility: hidden;
+}
+
+/* La anotacion al llegar a un lugar: un papelito pegado abajo. */
+.hud__place {
+  position: absolute;
+  left: 22px;
+  bottom: 18px;
+}
+
+.place-note {
+  padding: 2px 16px 9px 10px;
+  background: var(--grain), var(--paper);
+  box-shadow: 3px 4px 0 rgba(43, 29, 43, 0.25);
+  transform: rotate(-1.6deg);
+  animation: note-in 0.42s cubic-bezier(0.2, 1.3, 0.5, 1) both;
+}
+
+.place-note canvas {
+  display: block;
+}
+
+.place-note__when {
+  margin: -5px 0 0 12px;
+  font-size: 18px;
+  font-style: italic;
+  line-height: 1.1;
+}
+
+.place-note.is-leaving {
+  animation: note-out 0.35s ease-in both;
+}
+
+/* --- Pantallas --- */
 .overlay {
   position: absolute;
   inset: 0;
+  z-index: 20;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.overlay[data-screen="none"],
+.overlay[data-screen="start"] .page,
+.overlay[data-screen="over"] .start {
+  display: none;
+}
+
+.start {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(40px, 9vh, 92px) 16px clamp(16px, 4vh, 36px);
+  text-align: center;
+}
+
+.start__title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.start__title canvas {
+  display: block;
+}
+
+.start__title canvas + canvas {
+  margin-top: -26px;
+}
+
+.start__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 24px 18px;
+  background: var(--grain), var(--paper);
+  box-shadow: 5px 6px 0 rgba(43, 29, 43, 0.25);
+  transform: rotate(-0.5deg);
+}
+
+.start__go,
+.page__again {
+  font-size: 18px;
+  font-style: italic;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.start__go b,
+.page__again b {
+  font-style: normal;
+  letter-spacing: 0.04em;
+}
+
+/* La hoja final: un cuaderno abierto, resultado a la izquierda y ranking a la derecha. */
+.overlay[data-screen="over"] {
+  display: flex;
+  padding: 64px 20px 24px;
+}
+
+.page {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(820px, 100%);
+  margin: auto;
+  background: var(--grain), var(--paper);
+  box-shadow: 8px 10px 0 rgba(43, 29, 43, 0.3);
+  transform: rotate(-0.6deg);
+  animation: page-in 0.4s cubic-bezier(0.2, 1.1, 0.4, 1) both;
+}
+
+/* El espiral del medio. */
+.page::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 50%;
+  width: 30px;
+  transform: translateX(-50%);
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 9px,
+    var(--ink) 9px 11px,
+    #b9b3b8 11px 13px,
+    var(--ink) 13px 15px,
+    transparent 15px 24px
+  );
+}
+
+.page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  left: 50%;
+  pointer-events: none;
+  background: linear-gradient(to right, rgba(43, 29, 43, 0.13), transparent 34px);
+}
+
+.page__side {
+  position: relative;
+  min-width: 0;
+  padding: 26px 34px 24px;
+}
+
+.page__side--result {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  background: radial-gradient(circle at center, rgba(78, 192, 230, 0.15) 0%, rgba(20, 60, 90, 0.55) 90%);
+  gap: 12px;
   text-align: center;
-  pointer-events: auto;
-  touch-action: manipulation;
-  z-index: 20;
-  transition: opacity 0.3s ease;
 }
 
-.overlay.hidden {
-  display: none;
+.page__heading canvas,
+.page__score canvas,
+.page__medal canvas {
+  display: block;
 }
 
-.overlay__title {
-  font-size: 46px;
-  font-weight: 700;
-  letter-spacing: 4px;
-  color: #ffd23f;
-  text-shadow:
-    3px 3px 0 #c98a1e,
-    -1px -1px 0 #c98a1e,
-    0 6px 16px rgba(0, 0, 0, 0.45);
+.page__row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
 }
 
-.overlay__subtitle {
+.page__medal {
+  transform: rotate(-9deg);
+}
+
+.medal.is-stamped {
+  animation: stamp 0.34s 0.22s cubic-bezier(0.3, 0, 0.3, 1) both;
+}
+
+.page__sums {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 118px;
+}
+
+.page__score {
+  margin: -14px 0 -10px;
+}
+
+.page__detail {
   font-size: 15px;
-  letter-spacing: 2px;
-  color: #fff;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
 }
 
-.overlay__score {
-  font-size: 20px;
-  letter-spacing: 2px;
-  color: #fff;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+.page__record {
+  font-size: 17px;
+  font-style: italic;
+  white-space: nowrap;
 }
 
-.overlay__hint {
-  margin-top: 10px;
-  font-size: 13px;
-  letter-spacing: 2px;
-  color: #eafaff;
-  opacity: 0.9;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+.page__record.is-new {
+  color: var(--red);
+  font-weight: 700;
+}
+
+.page__medal-text {
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.page__again {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 2px dashed rgba(43, 29, 43, 0.3);
+}
+
+/* El ranking compartido viene blanco sobre oscuro: aca es tinta sobre papel. */
+.page .mg-lb {
+  color: var(--ink);
+}
+
+.page .mg-lb__tab {
+  border-color: rgba(43, 29, 43, 0.4);
+}
+
+.page .mg-lb__tab[aria-pressed="true"],
+.page .mg-lb__save {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.page .mg-lb__row {
+  background: none;
+  border-radius: 0;
+  border-bottom: 1px solid rgba(43, 29, 43, 0.16);
+}
+
+.page .mg-lb__row--me {
+  background: rgba(251, 201, 31, 0.4);
+  box-shadow: none;
+}
+
+.page .mg-lb__input {
+  background: #fffaf0;
+  border-color: rgba(43, 29, 43, 0.45);
+  color: var(--ink);
+}
+
+.page .mg-lb__input:focus {
+  border-color: var(--ink);
+}
+
+.page .mg-lb__title,
+.page .mg-lb__status,
+.page .mg-lb__hint,
+.page .mg-lb__rank {
+  opacity: 0.8;
 }
 
 .countdown {
@@ -123,11 +360,6 @@ body {
   justify-content: center;
   pointer-events: none;
   z-index: 25;
-  font-size: 150px;
-  font-weight: 700;
-  letter-spacing: 6px;
-  color: #fff;
-  text-shadow: 0 6px 26px rgba(0, 0, 0, 0.55);
   opacity: 0;
 }
 
@@ -135,10 +367,91 @@ body {
   animation: countdown-pop 0.75s ease-out;
 }
 
+@media (max-width: 819px) {
+  .page .mg-lb__row {
+    padding-block: 0.2rem;
+  }
+
+  .overlay[data-screen="over"] {
+    padding: 58px 14px 20px;
+  }
+
+  .page {
+    grid-template-columns: 1fr;
+    max-width: 440px;
+  }
+
+  .page__side {
+    padding: 20px 20px 18px;
+  }
+
+  .page__side--ranking {
+    border-top: 2px dashed rgba(43, 29, 43, 0.3);
+  }
+
+  .page::before,
+  .page::after {
+    display: none;
+  }
+
+  .hud__place {
+    left: 50%;
+    bottom: 11vh;
+    transform: translateX(-50%);
+  }
+}
+
+/* Celular acostado: la portada no entra de alto, se aprieta. */
+@media (max-height: 480px) {
+  .start {
+    padding-top: 44px;
+    gap: 8px;
+  }
+
+  .start__foot {
+    padding: 8px 18px 10px;
+    gap: 6px;
+  }
+}
+
+@keyframes bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.16) rotate(-2deg); }
+  100% { transform: scale(1); }
+}
+
+@keyframes note-in {
+  from { opacity: 0; transform: translateY(40px) rotate(3deg); }
+}
+
+@keyframes note-out {
+  to { opacity: 0; transform: translateY(40px) rotate(-4deg); }
+}
+
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(46px) rotate(1.4deg); }
+}
+
+@keyframes stamp {
+  from { opacity: 0; transform: scale(1.9) rotate(14deg); }
+  60% { opacity: 1; transform: scale(0.94); }
+  to { transform: scale(1); }
+}
+
 @keyframes countdown-pop {
-  0% { opacity: 0; transform: scale(0.4); }
-  20% { opacity: 1; transform: scale(1.12); }
+  0% { opacity: 0; transform: scale(0.4) rotate(-6deg); }
+  20% { opacity: 1; transform: scale(1.12) rotate(1deg); }
   40% { transform: scale(1); }
   80% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(1.3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page,
+  .place-note,
+  .medal.is-stamped,
+  .hud__score.is-bumped canvas {
+    animation-duration: 0.01s;
+    animation-delay: 0s;
+  }
 }

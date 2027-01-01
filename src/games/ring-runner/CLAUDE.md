@@ -1,78 +1,53 @@
 # Ring Runner
 
-Single-player timing game. A marker orbits a white ring that has one black
-target arc. The player taps (space / click / touch) at the moment the marker is
-crossing the black arc. A correct tap scores a point, relocates the target to a
-new spot, shrinks it, and speeds up the marker; a mistimed tap (marker outside
-the arc) ends the run. Plain 2D `<canvas>`, no Three.js.
+Juego de timing de un solo botón sobre la esfera de un reloj: una aguja gira y hay que tocar cuando cruza la ventana clara. Tocar afuera termina la partida; **esperar es gratis**. Canvas 2D, sin Three.js. Dirección de arte en `DESIGN.md` ("Complicación nocturna").
 
-## Module layout
+## Módulos
 
-- `main.ts` — entry point, mounts `Game` into `#app`.
-- `game/Game.ts` — orchestrates the canvas, the `ready -> countdown -> playing
-  -> dead` state machine, the orbit/target math, hit detection, scoring, and the
-  `requestAnimationFrame` loop. Owns canvas-to-window letterbox scaling.
-- `game/Hud.ts` — DOM overlay (start / game-over screens, countdown). The live
-  score is drawn inside the ring on the canvas, so the top HUD score element
-  stays hidden.
-- `game/SoundEffects.ts` — synthesized Web Audio effects (no assets): countdown
-  tick, a rising hit blip whose pitch climbs with the combo, and a descending
-  miss buzz.
-- `game/constants.ts` — all tunable values (ring geometry, speeds, target sizing
-  and shrink, relocation spread, countdown timing). **Tune here first.**
+- `main.ts` — monta `Game` en `#app`.
+- `game/Game.ts` — estados (`ready -> countdown -> playing -> dying -> dead`), reloj del juego, entrada, sala y puente entre la lógica y efectos / sonido.
+- `game/Mechanism.ts` — **toda la lógica**, sin DOM ni dibujo: agujas, ventanas, tope, racha, puntaje y sorteo de figuras. Se puede simular en Node.
+- `game/curve.ts` — velocidad y ventana de toque según los aciertos.
+- `game/stages.ts` — las siete complicaciones: cuándo entran, qué estrenan y qué sortean.
+- `game/Renderer.ts` — cuadro completo; piezas fijas horneadas en `DialArt.ts`, ruedas del fondo en `GearTrain.ts`, chispas y carteles en `Effects.ts`, colores en `palette.ts`, encuadre en `Layout.ts`.
+- `game/Hud.ts` — DOM: inicio, game over, cuenta regresiva y la plaqueta de la etapa.
+- `game/SoundEffects.ts` — Web Audio sintetizado (tic, campanas, trinquete, tope, cuerda suelta).
+- `game/constants.ts` — geometría y tuning. **Empezar acá.**
 
-## How the motion works
+## Etapas (por aciertos)
 
-Everything is angular. `markerAngle` advances by `direction * angularSpeed * dt`
-(wrapped mod 2π); the marker is a thin radial bar ("|") drawn across the ring at
-that angle (from `R - halfLen` to `R + halfLen` along `cos/sin`), kept thin so
-the exact hit point is unambiguous. The target is an arc defined by `targetCenter` and a
-half-width `targetHalf` (the drawn arc spans `center ± half`). A tap is a **hit**
-when `angDiff(markerAngle, targetCenter) <= targetHalf`, where `angDiff` is the
-shortest wrapped distance (0..π), else it is a miss and the run ends.
+| Desde | Complicación | Qué suma |
+| --- | --- | --- |
+| 0 | I La hora | una ventana |
+| 4 | II Rubí | centro perfecto: +2, y +3 desde el tercero seguido |
+| 10 | III Péndulo | la ventana oscila |
+| 17 | IV Sonería | dos ventanas, hay que tocar las dos |
+| 26 | V Retrógrada | la aguja rebota en un tope y vuelve |
+| 35 | VI Doble esfera | el juego alterna entre el aro de afuera y el de adentro |
+| 48 | VII Luna llena | mezcla; la retrógrada también puede moverse |
 
-## Difficulty ramp (the whole game)
+Las primeras figuras de cada etapa (`DEBUT_FIGURES`) son siempre la que se estrena; después sale de `pool`. La etapa sólo cambia al cerrar una figura, nunca entre las dos ventanas de la sonería. Un acierto común vale 1 y corta la racha; dejar pasar una ventana también la corta (no mata).
 
-On every hit: `angularSpeed += ANGULAR_SPEED_INCREMENT` (capped at
-`MAX_ANGULAR_SPEED`), `targetHalf -= TARGET_HALF_SHRINK` (floored at
-`MIN_TARGET_HALF`), and the target is relocated a random distance ahead of the
-marker (`RELOCATE_MIN/MAX_AHEAD`, measured in the current travel direction so
-there is always chase distance). With chance `REVERSE_CHANCE` the marker flips
-direction on a hit, so the player can't just memorize a rhythm.
+## Decisiones que no se ven
 
-## Non-obvious decisions
+**La dificultad se define en milisegundos.** `halfWindowAt` baja de 250 a 52 ms de media ventana y el arco dibujado es esa ventana por la velocidad (techo 4.5 rad/s). Antes la velocidad y el ancho bajaban por separado y el final quedaba en 42 ms de ventana entera, por debajo de lo humano. Cada etapa arranca un 35% más ancha y se normaliza en 4 aciertos. La ventana que oscila se ensancha por su propia velocidad: de frente contra la aguja dura lo mismo que una quieta.
 
-**Waiting is safe; only a wrong tap kills.** The marker can pass over the target
-without penalty — the player may wait for a better pass. The single failure
-condition is tapping while the marker is outside the arc. Difficulty rises only
-on hits, so the pressure comes from the ever-faster, ever-smaller target, not
-from a stall timer. In room mode the round time limit bounds any stalling.
+**Todo es función del tiempo.** `handAngle(t)` y `zoneAngle(z, t)` se evalúan en cualquier instante, así que el toque se juzga en el `timeStamp` del evento (menos `DISPLAY_LATENCY_S`, lo que tarda el cuadro en verse) y no en el cuadro. Al morir, el reloj se clava en ese instante: la aguja se ve donde se juzgó, con la distancia punteada.
 
-**Black arc, haloed so it reads.** A pure-black arc on the dark background would
-look like a gap, so the target is stroked in near-black with a neon magenta (`#ff007f`)
-`shadowBlur` glow (brighter while the marker overlaps it). Additionally, radial caps
-border the target segment to define its edges cleanly. The marker is a bright neon cyan
-`#00f3ff` that flashes white with a green shadow on a successful hit (`hitFlash`).
+**Siempre hay tiempo de reacción.** Una ventana nueva aparece a 0.62 s o más de la aguja (0.85 al cambiar de aro). Si en la sonería no entran dos ventanas con esa distancia, sale una sola (`lead + gap <= limit`): sin ese chequeo la segunda caía encima de la aguja.
 
-**Visual juice (trail).** The marker leaves a trailing motion blur effect
-consisting of faded, thinner markers behind it. The game UI and background use dynamic
-radial gradients, cyberpunk background grids, and Orbitron and Outfit Google Fonts.
+**La aguja nunca se da vuelta sin aviso.** Sólo rebota en el tope dibujado, que tiene la flecha de la vuelta.
 
-**`dt` is clamped** (`MAX_DT`) so a tab-switch/hitch can't advance the marker a
-huge angular step past the target.
+**Teclas repetidas.** Se ignora `e.repeat` (mantener espacio apretado mataba) y cualquier toque a menos de 90 ms de un acierto.
 
-**Enter-to-start countdown.** Standard repo pattern: 3 / 2 / 1 / YA
-(`COUNTDOWN_LABELS`, `COUNTDOWN_STEP` in constants.ts), with a 0.6 s restart
-guard after dying so the killing tap doesn't instantly restart.
+**Los engranajes engranan.** Comparten módulo y el ángulo de cada uno se deriva del que lo mueve con medio diente de desfase. Para agregar una rueda alcanza con una fila en `LANDSCAPE` / `PORTRAIT`; hay que verificar que la distancia a las otras de su capa sea mayor que la suma de radios.
 
-**Scoring is the default** (`direction: "higher"`, score = hits), so `meta.ts`
-declares no `scoring` block.
+**Arranque.** El `pointerdown` va sobre el container (el overlay tapa el canvas) y exime `.mg-lb`. Reintento recién 0.5 s después de mostrarse el game over, que a su vez espera 0.95 s para que se vea el error.
 
-## Room mode (multiplayer)
+## Números medidos
 
-Wired to the shared party mode: the constructor calls
-`initRoomMode("ring-runner", { getScore: () => this.score, onStart: () =>
-this.beginCountdown() })` (see root `CLAUDE.md`, "Salas (multiplayer rooms)").
-With `?room=` in the URL the game-over reports the score to the room instead of
-the global ranking and the restart tap is blocked (one run per round). The
-timeout partial is the live hit count. Without the param nothing changes.
+Simulando `Mechanism` con error gaussiano al tocar: 20 ms de desvío, mediana 195 aciertos; 25 ms, 99 (unos 115 s); 35 ms, 61; 50 ms, 42; 70 ms, 29. Sin error no se traba nunca (400 aciertos seguidos). Espera mínima 0.62 s, ventana mínima 104 ms, espera máxima 2.3 s.
+
+## Ranking y salas
+
+`scoring` declara `season: "2"` (la curva y el puntaje cambiaron) y el mejor local vive en `ring-runner:best:2`. En sala: `initRoomMode("ring-runner", ...)`, una partida por ronda, sin reintento, `reportScore` al morir. Como esperar no mata, `roomTimeLimitSec: 180` es obligatorio.

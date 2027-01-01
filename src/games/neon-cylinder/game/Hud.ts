@@ -1,77 +1,101 @@
-import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
+import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
+import { JUMP_ATTRIBUTE } from "./InputController";
 
-/** DOM overlay: live score plus start/game-over screens. */
+function el(className: string, parent?: HTMLElement): HTMLDivElement {
+  const node = document.createElement("div");
+  node.className = className;
+  parent?.append(node);
+  return node;
+}
+
+/** Lo que se lee encima del tunel: puntaje y zona, avisos, boton de salto y las pantallas. */
 export class Hud {
+  private readonly container: HTMLElement;
+  private readonly hud: HTMLDivElement;
   private readonly scoreEl: HTMLDivElement;
-  private readonly bestEl: HTMLDivElement;
+  private readonly zoneEl: HTMLDivElement;
+  private readonly popEl: HTMLDivElement;
+  private readonly bannerEl: HTMLDivElement;
   private readonly overlayEl: HTMLDivElement;
   private readonly titleEl: HTMLDivElement;
   private readonly subtitleEl: HTMLDivElement;
-  private readonly scoreLineEl: HTMLDivElement;
-  private readonly hintEl: HTMLDivElement;
+  private readonly resultEl: HTMLDivElement;
+  private readonly resultScoreEl: HTMLDivElement;
+  private readonly resultNoteEl: HTMLDivElement;
+  private readonly bestEl: HTMLDivElement;
   private readonly countdownEl: HTMLDivElement;
   private readonly leaderboard = new LeaderboardPanel();
+  private shownScore = -1;
 
   constructor(container: HTMLElement, onActivate: () => void) {
-    const hud = document.createElement("div");
-    hud.className = "hud";
+    this.container = container;
+    this.hud = el("hud");
+    this.scoreEl = el("hud__score", this.hud);
+    this.zoneEl = el("hud__zone", this.hud);
+    this.popEl = el("hud__pop", this.hud);
 
-    this.scoreEl = document.createElement("div");
-    this.scoreEl.className = "hud__score";
-    this.scoreEl.textContent = "0";
+    this.bannerEl = el("banner");
 
-    this.bestEl = document.createElement("div");
-    this.bestEl.className = "hud__best";
+    const touch = el("touch");
+    touch.innerHTML =
+      `<span class="touch__side">&lsaquo;<small>girar</small></span>` +
+      `<div class="touch__jump" ${JUMP_ATTRIBUTE}><svg viewBox="0 0 40 40" aria-hidden="true">` +
+      `<path d="M20 33V9M10 18 20 8l10 10" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linejoin="miter"/></svg>Saltar</div>` +
+      `<span class="touch__side">&rsaquo;<small>girar</small></span>`;
 
-    hud.append(this.scoreEl, this.bestEl);
-
-    this.overlayEl = document.createElement("div");
-    this.overlayEl.className = "overlay";
-
-    this.titleEl = document.createElement("div");
-    this.titleEl.className = "overlay__title";
-
-    this.subtitleEl = document.createElement("div");
-    this.subtitleEl.className = "overlay__subtitle";
-
-    this.scoreLineEl = document.createElement("div");
-    this.scoreLineEl.className = "overlay__score";
-
-    this.hintEl = document.createElement("div");
-    this.hintEl.className = "overlay__hint";
-    this.hintEl.textContent = "← → / A D / toca izquierda-derecha";
-
-    this.overlayEl.append(this.titleEl, this.subtitleEl, this.scoreLineEl, this.hintEl);
+    this.overlayEl = el("overlay");
+    this.titleEl = el("overlay__title", this.overlayEl);
+    this.resultEl = el("overlay__result", this.overlayEl);
+    this.resultScoreEl = el("overlay__score", this.resultEl);
+    this.resultNoteEl = el("overlay__note", this.resultEl);
+    this.subtitleEl = el("overlay__subtitle", this.overlayEl);
+    this.bestEl = el("overlay__best", this.overlayEl);
     this.leaderboard.mount(this.overlayEl);
     // Como se juega con iconos (el howTo del meta.ts): solo en la pantalla de inicio.
-    new HowToPanel("neon-cylinder").follow(this.leaderboard).hides(".overlay__hint");
+    new HowToPanel("neon-cylinder").follow(this.leaderboard);
     this.leaderboard.clear();
 
-    this.countdownEl = document.createElement("div");
-    this.countdownEl.className = "countdown";
+    this.countdownEl = el("countdown");
+    container.append(this.hud, this.bannerEl, touch, this.overlayEl, this.countdownEl);
 
-    container.append(hud, this.overlayEl, this.countdownEl);
-
-    const activate = (e: Event): void => {
+    this.overlayEl.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       onActivate();
-    };
-    this.overlayEl.addEventListener("pointerdown", activate);
+    });
     window.addEventListener("keydown", (e) => {
-      if (e.code === "Space" || e.code === "Enter") onActivate();
+      if ((e.code === "Space" || e.code === "Enter") && !e.repeat) onActivate();
     });
   }
 
+  /** Color de la zona: lo toman el HUD y las pantallas. */
+  setAccent(color: string): void {
+    this.container.style.setProperty("--zone", color);
+  }
+
   setScore(score: number): void {
+    if (score === this.shownScore) return;
+    this.shownScore = score;
     this.scoreEl.textContent = String(score);
   }
 
-  setBest(best: number): void {
-    this.bestEl.textContent = best > 0 ? `MEJOR: ${best}` : "";
+  setZone(name: string): void {
+    this.zoneEl.textContent = name;
   }
 
-  /** Shows a countdown label ("3" / "2" / "1" / "YA"), or hides it when null. */
+  /** Cartel de la zona a la que se acaba de entrar. */
+  announceZone(name: string): void {
+    this.bannerEl.textContent = name;
+    restart(this.bannerEl);
+  }
+
+  /** Premio recien cobrado, al lado del puntaje. */
+  pop(text: string): void {
+    this.popEl.textContent = text;
+    restart(this.popEl);
+  }
+
+  /** Muestra "3" / "2" / "1" / "YA", o lo oculta con null. */
   showCountdown(text: string | null): void {
     if (text === null) {
       this.countdownEl.classList.remove("is-shown");
@@ -80,19 +104,29 @@ export class Hud {
     }
     if (this.countdownEl.textContent === text) return;
     this.countdownEl.textContent = text;
-    this.countdownEl.classList.remove("is-shown");
-    // Force reflow so re-adding the class restarts the pop animation.
-    void this.countdownEl.offsetWidth;
-    this.countdownEl.classList.add("is-shown");
+    restart(this.countdownEl);
   }
 
-  showStart(): void {
-    this.titleEl.textContent = "NEON VORTEX";
-    this.subtitleEl.textContent = "presiona ENTER o toca para empezar";
-    this.scoreLineEl.textContent = "";
-    this.hintEl.style.display = "block";
+  showStart(best: number): void {
+    this.setTitle("Neon", "Vortex");
+    this.overlayEl.classList.remove("hidden", "overlay--end");
+    this.container.dataset.screen = "menu";
+    this.subtitleEl.textContent = "Tocá la pantalla o presioná Enter";
+    this.resultEl.hidden = true;
+    this.bestEl.textContent = best > 0 ? `Tu mejor: ${best}` : "";
     this.leaderboard.clear();
+  }
+
+  showGameOver(score: number, best: number, record: boolean, zone: string): void {
+    this.setTitle("Hasta", "acá");
+    this.overlayEl.classList.add("overlay--end");
     this.overlayEl.classList.remove("hidden");
+    this.container.dataset.screen = "menu";
+    this.resultEl.hidden = false;
+    this.resultScoreEl.textContent = String(score);
+    this.resultNoteEl.textContent = record ? `Nuevo récord, en ${zone}` : `Llegaste a ${zone}.` + (best > 0 ? ` Tu mejor: ${best}` : "");
+    this.bestEl.textContent = "";
+    this.subtitleEl.textContent = "Tocá o presioná Enter para volver";
   }
 
   /** Muestra el ranking global del juego en la pantalla de game-over. */
@@ -100,15 +134,22 @@ export class Hud {
     void this.leaderboard.render(gameId, { score });
   }
 
-  showGameOver(score: number, best: number): void {
-    this.titleEl.textContent = "GAME OVER";
-    this.subtitleEl.textContent = "presiona ENTER o toca para reintentar";
-    this.scoreLineEl.textContent = score >= best ? `PUNTAJE: ${score} — ¡NUEVO MEJOR!` : `PUNTAJE: ${score}  ·  MEJOR: ${best}`;
-    this.hintEl.style.display = "none";
-    this.overlayEl.classList.remove("hidden");
+  /** Saca las pantallas y deja el HUD de la partida. */
+  showPlay(): void {
+    this.overlayEl.classList.add("hidden");
+    this.container.dataset.screen = "play";
+    this.popEl.classList.remove("is-shown");
+    this.bannerEl.classList.remove("is-shown");
   }
 
-  hide(): void {
-    this.overlayEl.classList.add("hidden");
+  private setTitle(first: string, second: string): void {
+    this.titleEl.innerHTML = `<span>${first}</span><span>${second}</span>`;
   }
+}
+
+/** Vuelve a correr la animacion de la clase `is-shown`. */
+function restart(node: HTMLElement): void {
+  node.classList.remove("is-shown");
+  void node.offsetWidth;
+  node.classList.add("is-shown");
 }

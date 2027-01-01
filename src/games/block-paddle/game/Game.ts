@@ -1,352 +1,215 @@
-import {
-  MAX_DT,
-  MAX_SUBSTEP_DIST,
-  PADDLE_WIDTH,
-  PADDLE_WIDTH_MIN,
-  PADDLE_SHRINK_PER_HIT,
-  PADDLE_HEIGHT,
-  PADDLE_BOTTOM_MARGIN,
-  PLAYER_SPEED,
-  VIEW_HEIGHT,
-  VIEW_WIDTH,
-  BALL_RADIUS,
-  BALL_SPEED_INITIAL,
-  BALL_SPEED_INCREMENT,
-  BALL_SPEED_MAX,
-  COUNTDOWN_LABELS,
-  COUNTDOWN_STEP,
-  BEST_KEY,
-} from "./constants";
-import { Hud } from "./Hud";
-import { SoundEffects } from "./SoundEffects";
+import { BEST_KEY, COUNTDOWN_LABELS, COUNTDOWN_STEP, MAX_DT, POWER_NAME, RETRY_GUARD, STEP } from "./constants";
 import { initRoomMode, type RoomMode } from "../../../shared/room/roomMode";
+import { Hud, roman } from "./Hud";
+import { InputController } from "./InputController";
+import { Renderer } from "./render/Renderer";
+import { IRON } from "./sim/formations";
+import { cellX, cellY, World, type WorldEvents } from "./sim/World";
+import { SoundEffects } from "./SoundEffects";
 
 type State = "ready" | "countdown" | "playing" | "dead";
 
+const WARM = [1, 0.9, 0.68] as const;
+const STEEL = [0.75, 0.8, 0.95] as const;
+/** Vitral de muestra que se juega solo detras de la pantalla de inicio. */
+const DEMO_SEED = 5;
+
+/** Orquesta estados, reloj de paso fijo, sonido y dibujo. Las reglas viven en `sim/World`. */
 export class Game {
-  private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
+  private readonly renderer: Renderer;
   private readonly hud: Hud;
+  private readonly input: InputController;
   private readonly room: RoomMode | null;
 
+  private world!: World;
   private state: State = "ready";
-  private score = 0;
   private best = Number(localStorage.getItem(BEST_KEY)) || 0;
   private lastTime = 0;
+  private acc = 0;
   private deadFor = 0;
   private countdownTime = 0;
   private lastCountdownIndex = -1;
 
-  // Paddle
-  private paddleX = VIEW_WIDTH / 2 - PADDLE_WIDTH / 2;
-  private paddleWidth = PADDLE_WIDTH;
-
-  // Ball
-  private ballX = VIEW_WIDTH / 2;
-  private ballY = VIEW_HEIGHT / 2;
-  private ballVx = 0;
-  private ballVy = 0;
-  private ballSpeed = BALL_SPEED_INITIAL;
-
-  // Input
-  private moveDir = 0;
-
   constructor(container: HTMLElement) {
-    this.canvas = document.createElement("canvas");
-    this.canvas.className = "game-canvas";
-    container.append(this.canvas);
-    this.ctx = this.canvas.getContext("2d")!;
-
+    this.renderer = new Renderer(container);
     this.hud = new Hud(container);
-    this.hud.showScore(false);
+    this.input = new InputController(container, {
+      active: () => this.state === "playing" || this.state === "countdown",
+      layout: () => this.renderer.layout,
+      paddleX: () => this.world.paddleX,
+      setPaddle: (x) => this.world.setPaddle(x),
+      setDir: (dir) => (this.world.moveDir = dir),
+      release: () => this.state === "playing" && this.world.release(),
+      action: () => this.onAction(),
+    });
+    this.resize();
+    this.newWorld(DEMO_SEED);
     this.hud.showStart(this.best);
 
     this.room = initRoomMode("block-paddle", {
-      getScore: () => this.score,
+      getScore: () => (this.state === "playing" || this.state === "dead" ? this.world.score : 0),
       onStart: () => this.beginCountdown(),
     });
 
-    this.bindInputs(container);
-    this.resize();
     window.addEventListener("resize", this.resize);
-
     this.lastTime = performance.now();
     requestAnimationFrame(this.tick);
   }
 
-  private bindInputs(container: HTMLElement): void {
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") this.moveDir = -1;
-      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") this.moveDir = 1;
-      if (e.key === "Enter") this.onAction();
-    });
-    window.addEventListener("keyup", (e) => {
-      if (
-        e.key === "ArrowLeft" || e.key === "ArrowRight" ||
-        e.key === "a" || e.key === "A" || e.key === "d" || e.key === "D"
-      ) this.moveDir = 0;
-    });
-
-    this.canvas.addEventListener("mousemove", (e) => {
-      if (this.state !== "playing" && this.state !== "countdown") return;
-      const rect = this.canvas.getBoundingClientRect();
-      const mx = (e.clientX - rect.left) / this.cssScale - this.offsetX;
-      this.paddleX = mx - this.paddleWidth / 2;
-      this.clampPaddle();
-    });
-
-    this.canvas.addEventListener("touchmove", (e) => {
-      if (this.state !== "playing" && this.state !== "countdown") return;
-      e.preventDefault();
-      const rect = this.canvas.getBoundingClientRect();
-      const touch = e.touches[0];
-      const mx = (touch.clientX - rect.left) / this.cssScale - this.offsetX;
-      this.paddleX = mx - this.paddleWidth / 2;
-      this.clampPaddle();
-    }, { passive: false });
-
-    // Arranque / reintento por toque. Va sobre el container y no sobre el canvas
-    // porque la pantalla de inicio y la de game over son un overlay que lo tapa:
-    // en movil (donde no hay Enter) el toque sobre el cartel moria ahi y no habia
-    // forma de empezar. Es `pointerdown` (no `click` + `touchstart`) porque el
-    // panel de ranking corta la propagacion de los pointerdown de su propia UI.
-    container.addEventListener("pointerdown", (e) => {
-      if (this.state === "ready" || this.state === "dead") {
-        e.preventDefault();
-        this.onAction();
-      }
-    });
+  private newWorld(seed: number): void {
+    this.world = new World(seed, this.events);
+    this.acc = 0;
+    this.renderer.setWorld(this.world);
   }
 
   private onAction(): void {
-    switch (this.state) {
-      case "ready":
-        this.beginCountdown();
-        break;
-      case "dead":
-        if (this.room) return;
-        if (this.deadFor > 0.6) this.beginCountdown();
-        break;
-    }
+    if (this.state === "ready") this.beginCountdown();
+    else if (this.state === "dead" && !this.room && this.deadFor > RETRY_GUARD) this.beginCountdown();
   }
 
   private beginCountdown(): void {
     this.state = "countdown";
     this.countdownTime = 0;
     this.lastCountdownIndex = -1;
-    this.score = 0;
-    this.paddleWidth = PADDLE_WIDTH;
-    this.paddleX = VIEW_WIDTH / 2 - PADDLE_WIDTH / 2;
-    this.ballX = VIEW_WIDTH / 2;
-    this.ballY = VIEW_HEIGHT / 2;
-    this.ballVx = 0;
-    this.ballVy = 0;
-    this.ballSpeed = BALL_SPEED_INITIAL;
-    this.moveDir = 0;
-    this.hud.showScore(false);
+    this.input.reset();
+    // En una sala todos reciben los mismos vitrales.
+    this.newWorld(this.room ? hash(`${this.room.code}:${this.room.round()}`) : (Math.random() * 2 ** 32) >>> 0);
+    this.hud.sync(this.world);
     this.hud.hide();
+    this.hud.showPlay(true);
     this.hud.showCountdown(COUNTDOWN_LABELS[0]);
   }
 
-  private start(): void {
-    this.state = "playing";
-    this.score = 0;
-    this.hud.setScore(0);
-    this.hud.showScore(true);
-    this.hud.hide();
-    this.hud.showCountdown(null);
-    this.launchBall();
-  }
-
-  private launchBall(): void {
-    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.8;
-    this.ballVx = Math.cos(angle) * this.ballSpeed;
-    this.ballVy = Math.sin(angle) * this.ballSpeed;
-    this.ballX = VIEW_WIDTH / 2;
-    this.ballY = VIEW_HEIGHT - PADDLE_BOTTOM_MARGIN - PADDLE_HEIGHT - BALL_RADIUS - 10;
-  }
-
   private die(): void {
-    if (this.state === "dead") return;
     this.state = "dead";
     this.deadFor = 0;
+    this.input.reset();
     SoundEffects.playLose();
-    this.hud.showScore(false);
-
-    const isNewBest = this.score > this.best;
+    this.hud.showPlay(false);
+    const { score } = this.world;
+    const isNewBest = score > this.best;
     if (isNewBest) {
-      this.best = this.score;
-      localStorage.setItem(BEST_KEY, String(this.best));
+      this.best = score;
+      localStorage.setItem(BEST_KEY, String(score));
     }
-
-    this.hud.showGameOver(this.score, this.best, isNewBest);
-
-    if (this.room) {
-      this.room.reportScore(this.score);
-    } else {
-      this.hud.showRanking("block-paddle", this.score);
-    }
+    this.hud.showGameOver(this.world, this.best, isNewBest, !this.room);
+    if (this.room) this.room.reportScore(score);
+    else this.hud.showRanking("block-paddle", score);
   }
 
   private tick = (now: number): void => {
-    const dt = Math.min((now - this.lastTime) / 1000, MAX_DT);
+    const dt = Math.min(Math.max(0, now - this.lastTime) / 1000, MAX_DT);
     this.lastTime = now;
-
-    this.update(dt);
-    this.render();
-
+    if (this.state === "countdown") this.updateCountdown(dt);
+    else if (this.state === "dead") this.deadFor += dt;
+    if (this.state !== "dead") this.advance(dt);
+    this.renderer.render(dt, Math.min(1, this.acc / STEP));
     requestAnimationFrame(this.tick);
   };
 
-  private update(dt: number): void {
-    if (this.state === "playing") {
-      this.updatePlaying(dt);
-    } else if (this.state === "countdown") {
-      this.updateCountdown(dt);
-    } else if (this.state === "dead") {
-      this.deadFor += dt;
+  private advance(dt: number): void {
+    const { state } = this;
+    this.acc += dt;
+    while (this.acc >= STEP && this.state === state) {
+      this.acc -= STEP;
+      if (state === "ready") this.demo();
+      if (state === "countdown") this.world.warmUp();
+      else this.world.step();
     }
+    if (this.state === "playing") this.hud.sync(this.world);
   }
 
-  private updatePlaying(dt: number): void {
-    this.paddleX += this.moveDir * PLAYER_SPEED * dt;
-    this.clampPaddle();
-
-    const steps = Math.max(1, Math.ceil((this.ballSpeed * dt) / MAX_SUBSTEP_DIST));
-    const sub = dt / steps;
-    for (let i = 0; i < steps && this.state === "playing"; i++) {
-      this.stepBall(sub);
+  /** Detras de la pantalla de inicio la barra juega sola. */
+  private demo(): void {
+    const w = this.world;
+    let low = w.balls[0];
+    for (const b of w.balls) if (b.vy > 0 && b.y > low.y) low = b;
+    if (low && low.held <= 0) {
+      const target = low.x + Math.sin(w.time * 1.7) * w.paddleW * 0.36;
+      w.setPaddle(w.paddleX + (target - w.paddleX) * 0.05);
     }
-  }
-
-  private stepBall(dt: number): void {
-    this.ballX += this.ballVx * dt;
-    this.ballY += this.ballVy * dt;
-
-    if (this.ballX - BALL_RADIUS <= 0) {
-      this.ballX = BALL_RADIUS;
-      this.ballVx = Math.abs(this.ballVx);
-      SoundEffects.playWall();
-    }
-    if (this.ballX + BALL_RADIUS >= VIEW_WIDTH) {
-      this.ballX = VIEW_WIDTH - BALL_RADIUS;
-      this.ballVx = -Math.abs(this.ballVx);
-      SoundEffects.playWall();
-    }
-    if (this.ballY - BALL_RADIUS <= 0) {
-      this.ballY = BALL_RADIUS;
-      this.ballVy = Math.abs(this.ballVy);
-      SoundEffects.playWall();
-    }
-
-    if (this.ballY + BALL_RADIUS >= VIEW_HEIGHT) {
-      this.die();
-      return;
-    }
-
-    if (
-      this.ballVy > 0 &&
-      this.ballY + BALL_RADIUS >= VIEW_HEIGHT - PADDLE_BOTTOM_MARGIN - PADDLE_HEIGHT &&
-      this.ballY - BALL_RADIUS <= VIEW_HEIGHT - PADDLE_BOTTOM_MARGIN &&
-      this.ballX + BALL_RADIUS >= this.paddleX &&
-      this.ballX - BALL_RADIUS <= this.paddleX + this.paddleWidth
-    ) {
-      const relX = (this.ballX - (this.paddleX + this.paddleWidth / 2)) / (this.paddleWidth / 2);
-      const angle = -Math.PI / 2 + relX * 0.7;
-      this.ballSpeed = Math.min(this.ballSpeed + BALL_SPEED_INCREMENT, BALL_SPEED_MAX);
-      this.ballVx = Math.cos(angle) * this.ballSpeed;
-      this.ballVy = Math.sin(angle) * this.ballSpeed;
-      this.ballY = VIEW_HEIGHT - PADDLE_BOTTOM_MARGIN - PADDLE_HEIGHT - BALL_RADIUS;
-
-      const center = this.paddleX + this.paddleWidth / 2;
-      this.paddleWidth = Math.max(this.paddleWidth - PADDLE_SHRINK_PER_HIT, PADDLE_WIDTH_MIN);
-      this.paddleX = center - this.paddleWidth / 2;
-      this.clampPaddle();
-
-      this.score++;
-      this.hud.setScore(this.score);
-      SoundEffects.playHit();
-    }
-  }
-
-  private clampPaddle(): void {
-    if (this.paddleX < 0) this.paddleX = 0;
-    if (this.paddleX + this.paddleWidth > VIEW_WIDTH) this.paddleX = VIEW_WIDTH - this.paddleWidth;
   }
 
   private updateCountdown(dt: number): void {
     this.countdownTime += dt;
     const index = Math.floor(this.countdownTime / COUNTDOWN_STEP);
-    if (index >= COUNTDOWN_LABELS.length) this.start();
-    else if (index !== this.lastCountdownIndex) {
+    if (index >= COUNTDOWN_LABELS.length) {
+      this.state = "playing";
+      this.hud.showCountdown(null);
+      this.hud.toast(`Vitral ${roman(1)}`);
+    } else if (index !== this.lastCountdownIndex) {
       this.lastCountdownIndex = index;
       SoundEffects.playCountdownTick();
       this.hud.showCountdown(COUNTDOWN_LABELS[index]);
     }
   }
 
-  private render(): void {
-    const { ctx } = this;
-    const w = this.canvas.width;
-    const h = this.canvas.height;
-
-    ctx.fillStyle = "#0a0a12";
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.save();
-    ctx.scale(this.scale, this.scale);
-    ctx.translate(this.offsetX, this.offsetY);
-
-    ctx.beginPath();
-    ctx.rect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
-    ctx.clip();
-
-    // Wall lines (subtle glow)
-    ctx.strokeStyle = "rgba(100, 200, 255, 0.15)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(1, 1, VIEW_WIDTH - 2, VIEW_HEIGHT - 2);
-
-    // Paddle
-    const paddleY = VIEW_HEIGHT - PADDLE_BOTTOM_MARGIN - PADDLE_HEIGHT;
-    ctx.fillStyle = "#64c8ff";
-    ctx.shadowColor = "#64c8ff";
-    ctx.shadowBlur = 15;
-    ctx.beginPath();
-    ctx.roundRect(this.paddleX, paddleY, this.paddleWidth, PADDLE_HEIGHT, 6);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    // Ball
-    ctx.fillStyle = "#64c8ff";
-    ctx.shadowColor = "#64c8ff";
-    ctx.shadowBlur = 20;
-    ctx.beginPath();
-    ctx.arc(this.ballX, this.ballY, BALL_RADIUS, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    ctx.restore();
+  /** La demo del inicio se ve pero no suena ni anuncia nada. */
+  private get loud(): boolean {
+    return this.state === "playing";
   }
 
-  private scale = 1;
-  /** CSS pixels per view unit (scale without dpr), for mapping pointer input. */
-  private cssScale = 1;
-  private offsetX = 0;
-  private offsetY = 0;
+  private readonly events: WorldEvents = {
+    onBreak: (cell, block, points, mult, x, y) => {
+      this.renderer.broke(cell, block, x, y);
+      if (!this.loud) return;
+      this.renderer.fx.label(cellX(cell), cellY(cell), points, mult);
+      if (block.kind === IRON) SoundEffects.playIron();
+      else SoundEffects.playGlass(mult);
+    },
+    onCrack: (cell, block, _points, _mult, x, y) => {
+      this.renderer.cracked(cell, block, x, y);
+      if (this.loud) SoundEffects.playCrack();
+    },
+    onExplode: (cell) => {
+      this.renderer.exploded(cell);
+      if (this.loud) SoundEffects.playExplosion();
+    },
+    onIron: (x, y) => {
+      this.renderer.fx.spark(x, y, STEEL, 4);
+      if (this.loud) SoundEffects.playIron();
+    },
+    onWall: (x, y) => {
+      this.renderer.fx.ring(x, y, 10, 90, 0.18, WARM, 0.35);
+      if (this.loud) SoundEffects.playWall();
+    },
+    onPaddle: (x) => {
+      this.renderer.paddleHit(x);
+      if (this.loud) SoundEffects.playPaddle();
+    },
+    onCapsule: () => {},
+    onPower: (power, x) => {
+      this.renderer.fx.ring(x, this.world.balls[0]?.y ?? 700, 30, 260, 0.35, WARM, 0.8);
+      if (!this.loud) return;
+      this.hud.toast(POWER_NAME[power]);
+      SoundEffects.playPower();
+    },
+    onBallLost: (_x, last) => {
+      if (last && this.loud && this.world.lives > 1) SoundEffects.playCandleOut();
+    },
+    onWaveClear: (_wave, points) => {
+      this.renderer.waveCleared();
+      if (!this.loud) return;
+      this.hud.toast("Vitral completo", `+${points}`);
+      SoundEffects.playWaveClear();
+    },
+    onWave: (wave) => {
+      if (this.loud) this.hud.toast(`Vitral ${roman(wave)}`);
+    },
+    onOver: () => {
+      if (this.state === "ready") this.newWorld(DEMO_SEED);
+      else this.die();
+    },
+  };
 
   private resize = (): void => {
-    const dpr = window.devicePixelRatio || 1;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    this.canvas.width = Math.floor(w * dpr);
-    this.canvas.height = Math.floor(h * dpr);
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
-
-    const fit = Math.min(w / VIEW_WIDTH, h / VIEW_HEIGHT);
-    this.scale = fit * dpr;
-    this.cssScale = fit;
-    this.offsetX = (w / fit - VIEW_WIDTH) / 2;
-    this.offsetY = (h / fit - VIEW_HEIGHT) / 2;
+    this.renderer.resize(window.innerWidth, window.innerHeight);
+    this.hud.place(this.renderer.layout);
   };
+}
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
 }
