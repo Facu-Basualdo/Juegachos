@@ -3,7 +3,8 @@
 -- Idempotente: se puede volver a correr. El build no lo usa.
 --
 -- A diferencia de `scores`, el feedback es PRIVADO: el navegador puede escribir (con la
--- anon key) pero no leer. Se lee desde el panel de Supabase:
+-- anon key) pero no leer. Se lee en la pagina /reportes/ (con clave, ver reportes.sql) o
+-- desde el panel de Supabase:
 --   * Table Editor > feedback (lo ultimo arriba ordenando por created_at), o
 --   * SQL Editor:  select * from feedback where kind <> 'like' and kind <> 'dislike'
 --                  order by created_at desc;

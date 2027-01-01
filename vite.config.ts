@@ -42,6 +42,10 @@ function collectHtmlEntries(): Record<string, string> {
   const feedbackHtml = resolve(root, "feedback/index.html");
   if (existsSync(feedbackHtml)) entries.feedback = feedbackHtml;
 
+  // Lectura privada del feedback, con clave (src/reportes/). Tampoco es juego.
+  const reportesHtml = resolve(root, "reportes/index.html");
+  if (existsSync(reportesHtml)) entries.reportes = reportesHtml;
+
   for (const dirent of readdirSync(gamesDir, { withFileTypes: true })) {
     if (!dirent.isDirectory()) continue;
     const htmlPath = resolve(gamesDir, dirent.name, "index.html");
