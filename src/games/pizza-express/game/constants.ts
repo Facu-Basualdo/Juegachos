@@ -52,11 +52,11 @@ export const DIFFICULTY_STEP_SECONDS = 4; // seconds per difficulty level
 export const DIFFICULTY_RAMP_SECONDS = 60; // reaches hardest values here, then holds
 
 // --- Obstacles (instant death on contact) ---
-export const OBSTACLE_SPAWN_Z = -95;
+export const OBSTACLE_SPAWN_Z = -100; // behind the fog, so nothing pops in
 export const OBSTACLE_DESPAWN_MARGIN = 10; // past the scooter before recycling
-export const OBSTACLE_SPACING_START = 17; // Z gap between rows, early
-export const OBSTACLE_SPACING_MIN = 7.5; // tightest gap at max difficulty
-export const OBSTACLE_ACTIVE_ROWS = 9; // rows kept alive ahead
+// Pacing is in SECONDS, turned into distance with the current speed (pacing.ts).
+export const OBSTACLE_INTERVAL_START = 1.35; // seconds between rows, early
+export const OBSTACLE_INTERVAL_MIN = 0.95; // tightest, at max difficulty
 // A row leaves a guaranteed clear gap the scooter can steer to; the gap centre
 // may drift at most this fraction of the scooter's reachable travel between rows.
 export const GAP_REACH_FACTOR = 0.72;
@@ -77,17 +77,18 @@ export const DOG_SPEED_MIN = 2.4; // units/s horizontal patrol
 export const DOG_SPEED_MAX = 5.2;
 
 // --- Mailboxes (customers / delivery targets) ---
-export const MAILBOX_SPAWN_Z = -92;
+export const MAILBOX_SPAWN_Z = -100;
 export const MAILBOX_DESPAWN_MARGIN = 8;
-export const MAILBOX_SPACING_START = 26; // Z gap between customers, early
-export const MAILBOX_SPACING_MIN = 15; // tightest at max difficulty
-export const MAILBOX_ACTIVE = 6;
-// The throw window is the Z band [THROW_MIN_Z, THROW_RANGE_Z] ahead of the
+export const MAILBOX_INTERVAL_START = 2.05; // seconds between customers, early
+export const MAILBOX_INTERVAL_MIN = 1.7; // tightest at max difficulty
+// The throw window is the Z band [THROW_MIN_Z, throwRange()] ahead of the
 // scooter: a mailbox is only targetable while inside it, so each delivery is a
 // TIMED drop — too early is out of range, and closer than THROW_MIN_Z is too
 // late to lob (both waste the pizza). Kept tight on purpose (it used to be
 // 0.5..18, which let you hold the throw until fully alongside and never miss).
-export const THROW_RANGE_Z = 10;
+// The band lasts this many seconds; its length in Z grows with the speed (pacing.ts).
+export const THROW_WINDOW_START = 0.47;
+export const THROW_WINDOW_MIN = 0.4;
 export const THROW_MIN_Z = 3;
 // Z past which a mailbox is considered "passed": it stops being a valid throw
 // target (you can't score a box you already rode by — targeting moves to the next
@@ -130,4 +131,4 @@ export const COLOR_TERRACOTTA = 0xc65a34;
 export const COLOR_ASPHALT = 0x4a4038;
 export const COLOR_DIRT = 0x9a7040;
 
-export const BEST_SCORE_KEY = "pizza-express-best";
+export const BEST_SCORE_KEY = "pizza-express-best:2"; // season 2, see meta.ts

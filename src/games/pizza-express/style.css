@@ -288,3 +288,20 @@ body::after {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
+/* Ventana baja: el globo del tutorial va debajo del puntaje, no encima. */
+@media (max-height: 760px) {
+  .bubble {
+    top: 132px;
+  }
+}
+
+/* Angosto: la tira de fichas llegaba hasta el centro y tapaba el puntaje. Va abajo. */
+@media (max-width: 899px) {
+  .tokens {
+    top: auto;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}

@@ -1,20 +1,14 @@
 import * as THREE from "three";
 import { Mailbox } from "./Mailbox";
 import {
-  MAILBOX_ACTIVE,
+  BASE_SPEED,
   MAILBOX_SPAWN_Z,
   MAILBOX_DESPAWN_MARGIN,
-  MAILBOX_SPACING_START,
-  MAILBOX_SPACING_MIN,
   MAILBOX_MISS_Z,
-  THROW_RANGE_Z,
   THROW_MIN_Z,
   SCOOTER_Z,
 } from "./constants";
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
+import { mailboxSpacing, throwRange } from "./pacing";
 
 /**
  * Spawns roadside customers (mailboxes) ahead and scrolls them toward the camera.
@@ -24,7 +18,10 @@ function lerp(a: number, b: number, t: number): number {
 export class MailboxField {
   private readonly scene: THREE.Scene;
   private readonly boxes: Mailbox[] = [];
+  /** Where the next customer goes. It scrolls with the street. */
   private nextSpawnZ = MAILBOX_SPAWN_Z;
+  /** How far ahead a throw connects right now (depends on the speed). */
+  private range = throwRange(BASE_SPEED, 0);
   private lastSide: -1 | 1 = 1;
 
   constructor(scene: THREE.Scene) {
@@ -38,7 +35,8 @@ export class MailboxField {
   }
 
   /** Advances customers; returns the number missed (undelivered) this frame. */
-  update(dt: number, dz: number, d: number): number {
+  update(dt: number, dz: number, speed: number, d: number): number {
+    this.range = throwRange(speed, d);
     let missed = 0;
     for (const b of this.boxes) {
       b.update(dz, dt);
@@ -57,8 +55,9 @@ export class MailboxField {
       }
     }
 
-    const spacing = lerp(MAILBOX_SPACING_START, MAILBOX_SPACING_MIN, d);
-    while (this.boxes.length < MAILBOX_ACTIVE) {
+    const spacing = mailboxSpacing(speed, d);
+    this.nextSpawnZ += dz;
+    while (this.nextSpawnZ >= MAILBOX_SPAWN_Z) {
       // Alternate sides most of the time, occasionally repeat, so both verges stay busy.
       const side: -1 | 1 = Math.random() < 0.75 ? (-this.lastSide as -1 | 1) : this.lastSide;
       this.lastSide = side;
@@ -72,14 +71,14 @@ export class MailboxField {
 
   /** The best pending customer to auto-aim a thrown pizza at **on the given side**
    *  of the street: the closest one inside the timed throw window
-   *  [THROW_MIN_Z, THROW_RANGE_Z] ahead and not already reserved by another
+   *  [THROW_MIN_Z, throwRange()] ahead and not already reserved by another
    *  pizza. Null if none — a throw to a side with no such customer is "errant"
    *  (including one at a box that is still pending but already too close). */
   nearestPendingTarget(side: -1 | 1): Mailbox | null {
     let best: Mailbox | null = null;
     for (const b of this.boxes) {
       if (!b.pending || b.reserved || b.side !== side) continue;
-      if (b.z > -THROW_MIN_Z || b.z < -THROW_RANGE_Z) continue;
+      if (b.z > -THROW_MIN_Z || b.z < -this.range) continue;
       if (!best || b.z > best.z) best = b; // greatest z = closest / most urgent
     }
     return best;

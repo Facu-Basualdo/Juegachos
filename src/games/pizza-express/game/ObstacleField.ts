@@ -4,11 +4,8 @@ import {
   ROAD_HALF_WIDTH,
   SCOOTER_HALF_WIDTH,
   SCOOTER_MOVE_SPEED,
-  OBSTACLE_ACTIVE_ROWS,
   OBSTACLE_SPAWN_Z,
   OBSTACLE_DESPAWN_MARGIN,
-  OBSTACLE_SPACING_START,
-  OBSTACLE_SPACING_MIN,
   GAP_REACH_FACTOR,
   GAP_HALF_WIDTH_START,
   GAP_HALF_WIDTH_MIN,
@@ -20,6 +17,7 @@ import {
   DOG_SPEED_MAX,
   SCOOTER_Z,
 } from "./constants";
+import { obstacleSpacing } from "./pacing";
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -47,6 +45,7 @@ const KIND_WEIGHTS: { kind: ObstacleKind; weight: number }[] = [
 export class ObstacleField {
   private readonly scene: THREE.Scene;
   private readonly obstacles: Obstacle[] = [];
+  /** Where the next row goes. It scrolls with the street, like everything else. */
   private nextSpawnZ = OBSTACLE_SPAWN_Z;
   private prevGapX = 0;
 
@@ -88,15 +87,14 @@ export class ObstacleField {
       }
     }
 
-    while (this.obstacles.length < OBSTACLE_ACTIVE_ROWS) {
-      this.spawnRow(speed, d);
-    }
+    this.nextSpawnZ += dz;
+    while (this.nextSpawnZ >= OBSTACLE_SPAWN_Z) this.spawnRow(speed, d);
 
     return hit;
   }
 
   private spawnRow(speed: number, d: number): void {
-    const spacing = lerp(OBSTACLE_SPACING_START, OBSTACLE_SPACING_MIN, d);
+    const spacing = obstacleSpacing(speed, d);
 
     // Sometimes the whole row is a single patrolling dog (the dynamic obstacle),
     // dodged by timing rather than by finding a gap.
@@ -127,15 +125,15 @@ export class ObstacleField {
     this.nextSpawnZ -= spacing;
   }
 
-  /** A lone dog that starts at one verge and trots across to the other, bouncing
-   *  back at the edges — the game's dynamic obstacle. Left as the only hazard in
+  /** A lone dog that trots across the street, bouncing back at the edges. It starts
+   *  at a random spot: from a fixed verge, at top speed it always met you dead centre — the game's dynamic obstacle. Left as the only hazard in
    *  its row (and it doesn't move `prevGapX`, so gap continuity is preserved). */
   private spawnDog(d: number): void {
     const range = ROAD_HALF_WIDTH - HALF_WIDTH.dog - 0.1;
-    const startSide: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
+    const heading: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
     const vx = lerp(DOG_SPEED_MIN, DOG_SPEED_MAX, d);
-    const dog = new Obstacle("dog", startSide * range, this.nextSpawnZ);
-    dog.setPatrol(-startSide * vx, -range, range); // head toward the far side
+    const dog = new Obstacle("dog", (Math.random() * 2 - 1) * range, this.nextSpawnZ);
+    dog.setPatrol(heading * vx, -range, range);
     this.obstacles.push(dog);
     this.scene.add(dog.group);
   }
