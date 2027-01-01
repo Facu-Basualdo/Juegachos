@@ -1,0 +1,1964 @@
+/*
+ * Camaleon. Ver DESIGN.md ("La Hora de la Siesta"): el HUD es la cartelera del barrio.
+ * Avisos en chapa esmaltada azul con filete blanco; botones y datos en cartulina con
+ * borde de tinta y sombra dura. Nada se apoya sobre el centro de la pantalla mientras
+ * alguien pinta o busca, y en el celu todo entra en el arco de los pulgares.
+ */
+@import url("https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Lilita+One&display=swap");
+
+:root {
+  color-scheme: light;
+  --paper: #fbf1d8;
+  --paper-dark: #efdfb8;
+  --ink: #2a1f1a;
+  --plate: #1c4c8c;
+  --green: #2f7d4f;
+  --red: #c0392b;
+  --mustard: #e8aa24;
+  --title: "Lilita One", "Arial Black", sans-serif;
+  --text: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  /* Bordes de la pantalla, contando el recorte de la camara del celu. */
+  --l: calc(12px + env(safe-area-inset-left, 0px));
+  --r: calc(12px + env(safe-area-inset-right, 0px));
+  --b: calc(12px + env(safe-area-inset-bottom, 0px));
+  /* Debajo de la barra de la sala (RoomOverlay). */
+  --top: 44px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #cbb88f;
+  color: var(--ink);
+  font-family: var(--text);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+.game-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+
+.game-canvas.is-cursorless {
+  cursor: none;
+}
+
+.game-canvas.is-grabbing {
+  cursor: grabbing;
+}
+
+.cm {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  font-weight: 600;
+}
+
+.cm [hidden] {
+  display: none !important;
+}
+
+/* Sin especificidad, para que cada boton se vista con una sola clase. */
+:where(.cm button) {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.cm svg {
+  display: block;
+}
+
+.cm kbd {
+  font: 800 10px/1 var(--text);
+}
+
+/* En el celu no hay teclas que recordar. */
+.cm.is-touch kbd {
+  display: none;
+}
+
+/* ---------- Cartulina y chapa ---------- */
+
+.cm-tool,
+.cm-modes,
+.cm-round,
+.cm-pose,
+.cm-tip,
+.cm-heat,
+.cm-ammo,
+.cm-watch__name,
+.cm-hunted__one {
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.cm-tool:active,
+.cm-round:active,
+.cm-pose:active,
+.cm-ready:active,
+.cm-whistle:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.cm-plate,
+.cm-banner,
+.cm-card {
+  background: var(--plate);
+  color: #ffffff;
+  border: 2.5px solid var(--ink);
+  outline: 2px solid #ffffff;
+  outline-offset: -7px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+/* ---------- Chapa de la fase ---------- */
+
+.cm-plate {
+  position: absolute;
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 20px 12px;
+  border-radius: 12px;
+  font-family: var(--title);
+  font-size: 21px;
+  line-height: 1.1;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+
+.cm-plate__clock {
+  font-variant-numeric: tabular-nums;
+  min-width: 2.1em;
+  text-align: right;
+}
+
+.cm-plate__bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 7px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.75);
+  transform-origin: left;
+}
+
+.cm-plate.is-urgent {
+  background: var(--red);
+  animation: cm-urgent 1s ease-out infinite;
+}
+
+@keyframes cm-urgent {
+  0% { transform: translateX(-50%) scale(1.07); }
+  40%, 100% { transform: translateX(-50%) scale(1); }
+}
+
+@keyframes cm-urgent-side {
+  0% { transform: scale(1.06); }
+  40%, 100% { transform: none; }
+}
+
+/* ---------- Ayuda ---------- */
+
+.cm-tip {
+  position: absolute;
+  top: calc(var(--top) + 62px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(440px, calc(100vw - 150px));
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.cm-tip b {
+  font-weight: 800;
+  color: var(--red);
+}
+
+.cm-tip.is-new {
+  animation: cm-drop 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes cm-drop {
+  from { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+}
+
+/* ---------- Que se ve en cada vista ---------- */
+
+.cm-paint,
+.cm-moves,
+.cm-stick,
+.cm-cross,
+.cm-ammo,
+.cm-hunted,
+.cm-whistle,
+.cm-watch {
+  display: none;
+}
+
+.cm[data-view="paint"] .cm-paint {
+  display: block;
+}
+
+.cm.is-touch:is([data-view="paint"], [data-view="scout"], [data-view="seek"]) :is(.cm-stick, .cm-moves) {
+  display: flex;
+}
+
+.cm:not([data-view="paint"]) .cm-turn,
+.cm[data-view="paint"] .cm-lens {
+  display: none;
+}
+
+.cm:is([data-view="scout"], [data-view="seek"]) .cm-cross {
+  display: block;
+}
+
+.cm[data-view="seek"] :is(.cm-ammo, .cm-hunted),
+.cm:is([data-view="hide"], [data-view="caught"], [data-view="watch"]) .cm-hunted,
+.cm[data-view="watch"] .cm-watch {
+  display: flex;
+}
+
+.cm[data-view="hide"] .cm-whistle {
+  display: grid;
+}
+
+/* ---------- Pintarse: colores ---------- */
+
+.cm-colors {
+  position: absolute;
+  left: var(--l);
+  top: calc(var(--top) + 42px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 58px;
+}
+
+/* Con el joystick abajo, los que no entran pasan a otra columna. */
+.cm.is-touch .cm-colors {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  max-height: calc(100% - var(--top) - 42px - var(--b) - 214px);
+}
+
+.cm-swatch {
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: var(--c);
+  box-shadow: inset 0 0 0 4px var(--paper), 0 3px 0 var(--ink);
+  pointer-events: none;
+}
+
+.cm-swatch svg {
+  width: 30px;
+  margin: 0 auto;
+  opacity: 0;
+}
+
+.cm-swatch.is-empty {
+  background: var(--paper);
+}
+
+.cm-swatch.is-empty svg {
+  opacity: 1;
+  animation: cm-nod 1.6s ease-in-out infinite;
+}
+
+@keyframes cm-nod {
+  50% { transform: translateY(-3px) rotate(-8deg); }
+}
+
+.cm-swatch.is-new {
+  animation: cm-plop 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes cm-plop {
+  0% { transform: scale(1.28); }
+}
+
+/* El color copiado, volando de donde se toco hasta la muestra. */
+.cm-fly {
+  position: absolute;
+  left: -15px;
+  top: -15px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid var(--paper);
+  background: var(--c);
+  box-shadow: 0 0 0 2.5px var(--ink);
+}
+
+.cm-chip {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink);
+  background: var(--c);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.cm-chip.is-on {
+  box-shadow: 0 0 0 3px var(--paper), 0 0 0 5.5px var(--ink);
+}
+
+/* ---------- Pintarse: herramientas ---------- */
+
+.cm-tools {
+  position: absolute;
+  right: var(--r);
+  top: calc(var(--top) + 42px);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 74px;
+}
+
+/* Las dos formas de pintar, pegadas en una sola chapita: se elige una. */
+.cm-modes {
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  overflow: hidden;
+}
+
+.cm-tool,
+.cm-round {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 2.5px solid var(--ink);
+  border-radius: 13px;
+  background: var(--paper);
+}
+
+.cm-tool {
+  align-content: center;
+  gap: 3px;
+  height: 60px;
+}
+
+.cm-tool svg,
+.cm-round svg {
+  width: 27px;
+  height: 27px;
+}
+
+.cm-tool svg {
+  width: 31px;
+  height: 31px;
+}
+
+.cm-tool span {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cm-tool kbd {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  opacity: 0.55;
+}
+
+.cm-modes .cm-tool,
+.cm-modes .cm-tool:active {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+
+.cm-modes .cm-tool + .cm-tool,
+.cm-sizes {
+  border-top: 2.5px solid var(--ink);
+}
+
+.cm-sizes {
+  display: none;
+  flex-direction: column;
+}
+
+.cm-modes.has-sizes .cm-sizes {
+  display: flex;
+}
+
+.cm-size {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 32px;
+}
+
+.cm-size i {
+  display: block;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.cm-size.is-on {
+  background: rgba(232, 170, 36, 0.45);
+}
+
+.cm-tool.is-on,
+.cm-round.is-on,
+.cm-pose.is-on {
+  background: var(--mustard);
+}
+
+/* Pantalla baja con el dedo: los tres tamaños no entran como botones. Quedan de muestra y se
+   cambian tocando el pincel de nuevo; el boton se estira para que tocar la muestra tambien sirva. */
+@media (max-height: 676px) and (min-height: 521px) and (min-width: 600px),
+  (max-height: 630px) and (min-height: 521px) and (max-width: 599px),
+  (max-height: 345px) {
+  .cm.is-touch .cm-sizes {
+    flex-direction: row;
+    height: 18px;
+  }
+
+  .cm.is-touch .cm-size {
+    min-height: 0;
+    pointer-events: none;
+  }
+
+  .cm.is-touch .cm-size i {
+    scale: 0.55;
+  }
+
+  .cm.is-touch .cm-modes.has-sizes .cm-tool + .cm-tool::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    width: 100%;
+    height: 20px;
+  }
+}
+
+/* Y si es mas baja todavia, la columna sube a la esquina, que esta libre. */
+@media (max-height: 596px) and (min-height: 521px) and (min-width: 600px) {
+  .cm.is-touch .cm-tools {
+    top: 14px;
+  }
+}
+
+.cm-tool.is-off {
+  opacity: 0.45;
+}
+
+/* ---------- Pintarse: poses ---------- */
+
+.cm-poses {
+  position: absolute;
+  left: 50%;
+  bottom: var(--b);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  max-width: 100vw;
+  padding: 4px 4px 6px;
+}
+
+.cm-pose {
+  position: relative;
+  flex: none;
+  display: grid;
+  justify-items: center;
+  width: 70px;
+  padding: 3px 0 5px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.cm-pose canvas {
+  width: 50px;
+  height: 50px;
+}
+
+.cm-pose span {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.cm-pose kbd {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  opacity: 0.55;
+}
+
+.is-no {
+  animation: cm-no 0.32s;
+}
+
+@keyframes cm-no {
+  25% { translate: -6px 0; }
+  50% { translate: 5px 0; }
+  75% { translate: -3px 0; }
+}
+
+.cm-ready {
+  position: absolute;
+  right: var(--r);
+  bottom: calc(var(--b) + 6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 128px;
+  padding: 13px 20px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--green);
+  color: #ffffff;
+  font-family: var(--title);
+  font-size: 21px;
+  line-height: 1;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.cm-ready svg {
+  width: 21px;
+}
+
+.cm-ready kbd {
+  opacity: 0.7;
+}
+
+.cm-ready.is-on {
+  background: #1f5a38;
+  font-size: 17px;
+}
+
+/* ---------- Joystick y botones del pulgar ---------- */
+
+.cm-stick {
+  position: absolute;
+  left: calc(var(--l) + 8px);
+  bottom: calc(var(--b) + 94px);
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  border: 3px solid rgba(251, 241, 216, 0.85);
+  background: rgba(42, 31, 26, 0.22);
+  box-shadow: 0 0 0 2px rgba(42, 31, 26, 0.45);
+}
+
+.cm-stick__knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink);
+  background: var(--paper);
+}
+
+.cm-moves {
+  position: absolute;
+  right: var(--r);
+  bottom: calc(var(--b) + 154px);
+  gap: 8px;
+}
+
+.cm-round {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+}
+
+.cm:is([data-view="scout"], [data-view="seek"]) .cm-moves {
+  bottom: calc(var(--b) + 78px);
+  flex-direction: column-reverse;
+  gap: 12px;
+}
+
+.cm:is([data-view="scout"], [data-view="seek"]) .cm-round {
+  width: 62px;
+  height: 62px;
+}
+
+.cm:is([data-view="scout"], [data-view="seek"]) .cm-stick {
+  bottom: calc(var(--b) + 40px);
+  left: calc(var(--l) + 18px);
+}
+
+/* ---------- Cursor (compu) ---------- */
+
+.cm-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+/* Pincel: un anillo de su tamaño. */
+.cm-cursor__mark {
+  position: absolute;
+  left: calc(var(--d) * -1);
+  top: calc(var(--d) * -1);
+  width: calc(var(--d) * 2);
+  height: calc(var(--d) * 2);
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px var(--ink);
+}
+
+/* Copiar, sobre la casa: una gota con el color que se llevaria, corrida para no taparlo.
+   Pintar, sobre el cuerpo: la misma gota dada vuelta, con el color que se lleva puesto. */
+.cm-cursor:is([data-kind="copy"], [data-kind="paint"]) .cm-cursor__mark {
+  left: 9px;
+  top: -35px;
+  border-radius: 50% 50% 50% 4px;
+  background: var(--c);
+  border: 3px solid var(--paper);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.cm-cursor[data-kind="paint"] .cm-cursor__mark {
+  border-color: var(--mustard);
+}
+
+/* La punta: el lugar exacto. */
+.cm-cursor:is([data-kind="copy"], [data-kind="paint"])::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: #ffffff;
+}
+
+.cm-cursor__word {
+  position: absolute;
+  left: 41px;
+  top: -33px;
+  padding: 3px 8px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cm-cursor[data-kind="paint"] .cm-cursor__word {
+  background: var(--mustard);
+}
+
+.cm-cursor__word:empty {
+  display: none;
+}
+
+/* ---------- Lupa del gotero ---------- */
+
+.cm-loupe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 9px solid var(--c);
+  outline: 3px solid var(--ink);
+  box-shadow: 0 0 0 2px var(--paper) inset, 0 6px 0 2px rgba(42, 31, 26, 0.4);
+  overflow: hidden;
+  background: var(--c);
+}
+
+.cm-loupe canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.cm-loupe__cell {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #ffffff;
+  outline: 1.5px solid var(--ink);
+}
+
+/* ---------- Buscar ---------- */
+
+.cm-cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px var(--ink);
+  transition: width 0.12s, height 0.12s, margin 0.12s;
+}
+
+.cm-cross::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+
+.cm-cross.is-zoomed {
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+}
+
+.cm-cross.is-kick {
+  animation: cm-kick 0.22s ease-out;
+}
+
+@keyframes cm-kick {
+  0% { transform: scale(1.7); }
+}
+
+/* Con el dedo se tira adonde se toca: la mira sobra. */
+.cm.is-touch .cm-cross,
+.cm-cross.is-off {
+  opacity: 0;
+}
+
+.cm-ammo {
+  position: absolute;
+  right: var(--r);
+  bottom: var(--b);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 14px;
+}
+
+.cm-ammo b {
+  font: 400 25px/1 var(--title);
+}
+
+.cm-ammo span {
+  display: flex;
+  gap: 4px;
+}
+
+.cm-ammo i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: var(--c);
+}
+
+.cm-ammo.is-low b {
+  color: var(--red);
+}
+
+.cm-hunted {
+  position: absolute;
+  left: var(--l);
+  top: calc(var(--top) + 42px);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.cm-hunted__one {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 11px 3px 7px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cm-hunted__one svg {
+  flex: none;
+  width: 15px;
+  height: 23px;
+  fill: #ffffff;
+  stroke: var(--ink);
+  stroke-width: 1.3;
+}
+
+.cm-hunted__one span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-hunted__one.is-found {
+  background: var(--paper-dark);
+}
+
+.cm-hunted__one.is-found svg {
+  fill: var(--c);
+}
+
+.cm-hunted__one.is-found span {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.cm-arcs {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+
+.cm-arc {
+  --size: min(66vmin, 480px);
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  left: calc(var(--size) / -2);
+  top: calc(var(--size) / -2);
+  animation: cm-arc 2.6s ease-out forwards;
+}
+
+.cm-arc svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.cm-arc path {
+  fill: none;
+  stroke: var(--mustard);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 0.9px var(--ink)) drop-shadow(0 0 0.9px var(--ink));
+}
+
+@keyframes cm-arc {
+  0% { opacity: 0; scale: 0.86; }
+  8% { opacity: var(--k); scale: 1.04; }
+  18% { scale: 1; }
+  65% { opacity: var(--k); }
+  100% { opacity: 0; }
+}
+
+/* ---------- Escondido ---------- */
+
+/* Al lado de la chapa: en el medio, abajo de ella, esta la cabeza del que se esconde. */
+.cm-heat {
+  position: absolute;
+  top: calc(var(--top) + 3px);
+  left: calc(50% + 104px);
+  padding: 6px 17px;
+  border-radius: 999px;
+  font-family: var(--title);
+  font-size: 18px;
+  transition: background 0.25s, color 0.25s;
+}
+
+.cm-heat[data-level="0"] { background: #bfe0e6; }
+.cm-heat[data-level="1"] { background: #f5d583; }
+.cm-heat[data-level="2"] { background: #ec8a3c; }
+.cm-heat[data-level="3"] {
+  background: var(--red);
+  color: #ffffff;
+  animation: cm-shake 0.34s linear infinite;
+}
+
+@keyframes cm-shake {
+  25% { translate: -2px 1px; }
+  75% { translate: 2px -1px; }
+}
+
+.cm-whistle {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--b) + 6px);
+  transform: translateX(-50%);
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 22px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--mustard);
+  box-shadow: 0 4px 0 var(--ink);
+  overflow: hidden;
+}
+
+.cm-whistle:active {
+  transform: translateX(-50%) translateY(2px);
+}
+
+.cm-whistle__icon svg {
+  width: 30px;
+}
+
+.cm-whistle__label {
+  font: 400 24px/1 var(--title);
+}
+
+.cm-whistle__pts {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.cm-whistle__cool {
+  position: absolute;
+  inset: 0;
+  background: rgba(42, 31, 26, 0.42);
+  transform: scaleX(var(--cool, 0));
+  transform-origin: right;
+}
+
+.cm-pop {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--b) + 78px);
+  font: 400 34px/1 var(--title);
+  color: var(--mustard);
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  animation: cm-float 1.1s ease-out forwards;
+}
+
+@keyframes cm-float {
+  0% { opacity: 0; transform: translate(-50%, 12px) scale(0.6); }
+  20% { opacity: 1; transform: translate(-50%, 0) scale(1.15); }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -54px) scale(1); }
+}
+
+.cm-watch {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--b) + 6px);
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 10px;
+}
+
+.cm-watch__name {
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cm-watch__name::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: var(--c);
+  vertical-align: -1px;
+}
+
+.cm-watch.is-single .cm-round {
+  display: none;
+}
+
+/* ---------- Avisos grandes ---------- */
+
+.cm-banner {
+  position: absolute;
+  left: 50%;
+  top: 27%;
+  transform: translate(-50%, -50%) rotate(-1.6deg);
+  width: max-content;
+  max-width: min(660px, calc(100vw - 32px));
+  padding: 20px 34px 21px;
+  border-radius: 16px;
+  text-align: center;
+}
+
+.cm-banner[data-tone="red"] {
+  background: var(--red);
+}
+
+.cm-banner[data-tone="green"] {
+  background: var(--green);
+}
+
+.cm-banner__title {
+  font: 400 clamp(25px, 5.2vmin + 6px, 44px) / 1.06 var(--title);
+  text-wrap: balance;
+}
+
+.cm-banner__sub {
+  margin-top: 6px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.cm-banner.is-new {
+  animation: cm-stamp 0.34s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+@keyframes cm-stamp {
+  from { opacity: 0; transform: translate(-50%, -50%) rotate(-7deg) scale(1.5); }
+}
+
+/* En la presentacion, o recien encontrado, lo que hay que ver esta en el medio. */
+.cm:is([data-view="reveal"], [data-view="caught"]) .cm-banner {
+  top: auto;
+  bottom: calc(var(--b) + 5vh);
+  transform: translateX(-50%) rotate(-1.6deg);
+  animation-name: cm-stamp-low;
+}
+
+@keyframes cm-stamp-low {
+  from { opacity: 0; transform: translateX(-50%) rotate(-7deg) scale(1.5); }
+}
+
+/* ---------- Cartel del rol ---------- */
+
+.cm-card {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--b) + 26px);
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 28px));
+  padding: 22px 28px 24px;
+  border-radius: 18px;
+  text-align: center;
+}
+
+.cm-card[data-tone="seek"] {
+  background: var(--red);
+}
+
+.cm-card[data-tone="out"] {
+  background: #5d5348;
+}
+
+.cm-card__kicker {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.cm-card h1 {
+  margin: 3px 0 6px;
+  font: 400 clamp(32px, 7vmin, 46px) / 1 var(--title);
+}
+
+.cm-card p {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.cm-card p b {
+  font-weight: 800;
+}
+
+.cm-card.is-new {
+  animation: cm-rise 0.4s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+@keyframes cm-rise {
+  from { opacity: 0; transform: translateX(-50%) translateY(60px); }
+}
+
+/* ---------- Tabla ---------- */
+
+.cm-table {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(460px, calc(100vw - 28px));
+  max-height: calc(100vh - 130px);
+  overflow: hidden;
+  padding: 20px 20px 22px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.cm-table.is-new {
+  animation: cm-pop 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+/* Al final de la tanda la tabla va al costado: al lado se ve donde estaba el que zafo. */
+@media (orientation: landscape) {
+  .cm[data-view="reveal"] .cm-table {
+    left: auto;
+    right: max(var(--r), 7vw);
+    transform: translateY(-50%);
+    animation-name: cm-pop-side;
+  }
+}
+
+@media (orientation: portrait) {
+  .cm[data-view="reveal"] .cm-table {
+    top: auto;
+    bottom: calc(var(--b) + 3vh);
+    transform: translateX(-50%);
+    animation-name: cm-pop-low;
+  }
+}
+
+@keyframes cm-pop {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.86); }
+}
+
+@keyframes cm-pop-side {
+  from { opacity: 0; transform: translate(40px, -50%); }
+}
+
+@keyframes cm-pop-low {
+  from { opacity: 0; transform: translate(-50%, 40px); }
+}
+
+.cm-table__kicker {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+.cm-table h2 {
+  margin-bottom: 13px;
+  text-align: center;
+  font: 400 30px/1.05 var(--title);
+}
+
+.cm-table ol {
+  list-style: none;
+  display: grid;
+  gap: 5px;
+}
+
+.cm-table li {
+  display: grid;
+  grid-template-columns: 20px 16px 1fr auto 52px;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--paper-dark);
+  animation: cm-row 0.3s backwards calc(0.12s + var(--i) * 0.07s);
+}
+
+@keyframes cm-row {
+  from { opacity: 0; translate: -16px 0; }
+}
+
+.cm-table li.is-mine {
+  background: var(--mustard);
+}
+
+.cm-table li b {
+  font: 400 18px/1 var(--title);
+}
+
+.cm-table li i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: var(--c);
+}
+
+.cm-table__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.cm-table__name small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-table li em {
+  font-style: normal;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.cm-table li.is-mine em {
+  color: #1d4a2f;
+}
+
+.cm-table li strong {
+  text-align: right;
+  font: 400 22px/1 var(--title);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Ojos cerrados ---------- */
+
+.cm-lids i {
+  position: absolute;
+  left: -2%;
+  right: -2%;
+  /* El borde es curvo: a los costados llega un 14% menos. */
+  height: 62%;
+  background: #1d130f;
+  transition: transform 0.36s cubic-bezier(0.6, 0, 0.3, 1);
+}
+
+.cm-lids__top {
+  top: 0;
+  border-radius: 0 0 50% 50% / 0 0 14% 14%;
+  transform: translateY(-104%);
+}
+
+.cm-lids__bottom {
+  bottom: 0;
+  border-radius: 50% 50% 0 0 / 14% 14% 0 0;
+  transform: translateY(104%);
+}
+
+.cm-lids.is-closed i {
+  transform: none;
+}
+
+.cm-lids__text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 400 clamp(64px, 20vmin, 150px) / 1 var(--title);
+  color: var(--paper);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.cm-lids.is-closed .cm-lids__text {
+  opacity: 1;
+}
+
+.cm-lids__text.is-new {
+  animation: cm-count 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes cm-count {
+  from { transform: scale(1.5); }
+}
+
+/* ---------- Cuenta regresiva ---------- */
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 25;
+  font: 400 clamp(120px, 34vmin, 230px) / 1 var(--title);
+  color: var(--paper);
+  -webkit-text-stroke: 14px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 9px 0 var(--ink);
+  opacity: 0;
+}
+
+.countdown.is-shown {
+  animation: countdown-pop 0.75s ease-out;
+}
+
+@keyframes countdown-pop {
+  0% { opacity: 0; transform: scale(0.4); }
+  20% { opacity: 1; transform: scale(1.12); }
+  40% { transform: scale(1); }
+  80% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.3); }
+}
+
+/* ---------- Pantalla completa ---------- */
+
+.cm-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: auto;
+  background:
+    radial-gradient(circle at 50% 50%, #a83a2f 0 14%, transparent 14.5%) 0 0 / 92px 92px,
+    radial-gradient(circle at 50% 50%, #a83a2f 0 9%, transparent 9.5%) 46px 46px / 92px 92px,
+    #e6cfa0;
+}
+
+.cm-message {
+  width: min(440px, 100%);
+  padding: 28px 26px;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 0 6px 0 var(--ink);
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.cm-message h1 {
+  margin-bottom: 8px;
+  font: 400 clamp(34px, 9vmin, 46px) / 1 var(--title);
+  color: var(--green);
+}
+
+.cm-message ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 15px;
+}
+
+.cm-message li {
+  padding: 5px 13px;
+  border: 2.5px dashed rgba(42, 31, 26, 0.4);
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0.6;
+}
+
+.cm-message li.is-here {
+  border: 2.5px solid var(--ink);
+  background: var(--c);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(42, 31, 26, 0.7);
+  opacity: 1;
+}
+
+.cm-message__btn {
+  margin-top: 18px;
+  padding: 12px 22px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--green);
+  color: #ffffff;
+  font: 400 20px/1 var(--title);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+/* ---------- Celu parado ---------- */
+
+@media (max-width: 599px) and (orientation: portrait) {
+  :root {
+    --l: calc(8px + env(safe-area-inset-left, 0px));
+    --r: calc(8px + env(safe-area-inset-right, 0px));
+    --b: calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Jugando, el boton de salir baja de la barra de la sala y la chapa va a su derecha. En
+     las instrucciones no: ahi no hay barra y taparia el titulo. */
+  :root.cm-live {
+    --mg-back-top: 42px;
+    --mg-back-left: 8px;
+  }
+
+  .cm-plate {
+    top: 38px;
+    left: auto;
+    right: var(--r);
+    transform: none;
+    gap: 8px;
+    padding: 8px 14px 11px;
+    font-size: 17px;
+  }
+
+  .cm-plate.is-urgent {
+    animation-name: cm-urgent-side;
+  }
+
+  .cm-tip {
+    top: 88px;
+    max-width: calc(100vw - 156px);
+    padding: 7px 11px;
+    font-size: 13px;
+  }
+
+  /* Debajo del reloj y no al medio: ahi chocaba con los nombres largos de la lista. */
+  .cm-heat {
+    top: 90px;
+    left: auto;
+    right: var(--r);
+    padding: 5px 15px;
+    font-size: 16px;
+  }
+
+  .cm-hunted__one {
+    max-width: calc(50vw - 24px);
+  }
+
+  .cm-colors,
+  .cm-tools,
+  .cm-hunted {
+    top: 90px;
+  }
+
+  .cm-colors {
+    width: 52px;
+    gap: 6px;
+  }
+
+  .cm.is-touch .cm-colors {
+    max-height: calc(100% - 90px - var(--b) - 212px);
+  }
+
+  .cm-swatch {
+    width: 52px;
+    height: 52px;
+  }
+
+  .cm-chip {
+    width: 36px;
+    height: 36px;
+  }
+
+  .cm-tools {
+    gap: 7px;
+    width: 62px;
+  }
+
+  .cm-tool {
+    height: 52px;
+    gap: 2px;
+  }
+
+  .cm-tool svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .cm-tool span {
+    font-size: 10.5px;
+    letter-spacing: -0.02em;
+  }
+
+  /* Tira que se desliza: los bordes se desvanecen para que se note que sigue. */
+  .cm-poses {
+    left: 0;
+    right: 0;
+    transform: none;
+    padding: 4px 10px 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 22px), transparent);
+  }
+
+  .cm-poses::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cm-pose {
+    width: 62px;
+    touch-action: pan-x;
+  }
+
+  .cm-pose canvas {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cm-ready {
+    bottom: calc(var(--b) + 90px);
+    min-width: 116px;
+    padding: 12px 16px;
+  }
+
+  .cm-moves {
+    bottom: calc(var(--b) + 148px);
+  }
+
+  /* Arriba de las bolitas, que en el celu mas angosto llegan hasta el joystick. */
+  .cm:is([data-view="scout"], [data-view="seek"]) .cm-stick {
+    bottom: calc(var(--b) + 54px);
+  }
+
+  .cm-round {
+    width: 46px;
+    height: 46px;
+  }
+
+  .cm-banner {
+    padding: 18px 22px 19px;
+  }
+
+  .cm-banner__sub {
+    font-size: 15px;
+  }
+
+  .cm-table {
+    padding: 16px 14px 18px;
+  }
+}
+
+/* Celu parado y bajo (con las barras del navegador): cuatro colores usados, que una segunda
+   columna caia sobre la ayuda. */
+@media (max-width: 599px) and (max-height: 630px) and (orientation: portrait) {
+  .cm-chip:nth-child(n + 6) {
+    display: none;
+  }
+}
+
+/* ---------- Ancho y bajo: notebook chica, tablet acostada ---------- */
+
+/* La chapa a la izquierda, abajo del boton de salir: la ayuda sube y no tapa la cabeza. */
+@media (min-width: 700px) and (min-height: 521px) and (max-height: 700px) {
+  .cm-plate {
+    top: 48px;
+    left: var(--l);
+    transform: none;
+    padding: 7px 16px 10px;
+    font-size: 18px;
+  }
+
+  .cm-plate.is-urgent {
+    animation-name: cm-urgent-side;
+  }
+
+  .cm-tip {
+    top: var(--top);
+  }
+
+  .cm-heat {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .cm-colors,
+  .cm-hunted {
+    top: 100px;
+  }
+
+  .cm.is-touch .cm-colors {
+    max-height: calc(100% - 100px - var(--b) - 214px);
+  }
+}
+
+/* ---------- Celu acostado ---------- */
+
+@media (max-height: 520px) {
+  :root {
+    --b: calc(4px + env(safe-area-inset-bottom, 0px));
+    --top: 38px;
+  }
+
+  /* La chapa abajo del boton de salir y la ayuda al pie: el medio queda libre. */
+  .cm-plate {
+    top: 48px;
+    left: var(--l);
+    transform: none;
+    gap: 8px;
+    padding: 6px 14px 9px;
+    font-size: 16px;
+    border-radius: 10px;
+    outline-offset: -6px;
+  }
+
+  .cm-plate.is-urgent {
+    animation-name: cm-urgent-side;
+  }
+
+  .cm-plate__bar {
+    bottom: 5px;
+    height: 2.5px;
+  }
+
+  .cm-tip {
+    top: auto;
+    bottom: calc(var(--b) + 68px);
+    padding: 5px 12px;
+    font-size: 13px;
+    max-width: min(420px, calc(100vw - 340px));
+  }
+
+  .cm:not([data-view="paint"]) .cm-tip {
+    bottom: calc(var(--b) + 10px);
+  }
+
+  .cm-heat {
+    top: 10px;
+    left: auto;
+    right: var(--r);
+    font-size: 16px;
+    padding: 4px 15px;
+  }
+
+  .cm-hunted {
+    top: 95px;
+    flex-flow: column wrap;
+    align-content: flex-start;
+    max-height: calc(100% - 95px - 130px);
+    gap: 6px;
+  }
+
+  .cm-colors,
+  .cm.is-touch .cm-colors {
+    top: 95px;
+    width: auto;
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    max-width: 164px;
+    max-height: none;
+    gap: 6px;
+  }
+
+  .cm-swatch {
+    width: 46px;
+    height: 46px;
+  }
+
+  .cm-chip {
+    width: 34px;
+    height: 34px;
+  }
+
+  /* En fila y debajo de la barra de la sala, que con ocho jugadores llega hasta aca. Los
+     tamaños del pincel, abajo de las dos formas de pintar. */
+  .cm-tools {
+    top: var(--top);
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 6px;
+    width: auto;
+  }
+
+  .cm-modes {
+    flex-flow: row wrap;
+    width: 113px;
+  }
+
+  .cm-tool {
+    width: 58px;
+    height: 48px;
+    gap: 1px;
+  }
+
+  .cm-modes .cm-tool {
+    flex: 1;
+  }
+
+  .cm-modes .cm-tool + .cm-tool {
+    border-top: 0;
+    border-left: 2.5px solid var(--ink);
+  }
+
+  .cm-tool svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .cm-tool span {
+    font-size: 10px;
+    letter-spacing: -0.02em;
+  }
+
+  .cm-sizes {
+    flex: 0 0 100%;
+    flex-direction: row;
+  }
+
+  .cm-size {
+    min-height: 34px;
+  }
+
+  .cm-poses {
+    gap: 4px;
+    padding-bottom: 5px;
+  }
+
+  .cm-pose {
+    width: 56px;
+    padding: 1px 0 3px;
+  }
+
+  .cm-pose canvas {
+    width: 34px;
+    height: 34px;
+  }
+
+  .cm-pose span {
+    font-size: 9.5px;
+  }
+
+  .cm-stick {
+    width: 96px;
+    height: 96px;
+    bottom: calc(var(--b) + 68px);
+  }
+
+  .cm-moves {
+    bottom: calc(var(--b) + 122px);
+    gap: 7px;
+  }
+
+  .cm-ready {
+    bottom: calc(var(--b) + 68px);
+    padding: 11px 18px;
+    font-size: 19px;
+  }
+
+  .cm-round {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cm:is([data-view="scout"], [data-view="seek"]) .cm-moves {
+    bottom: calc(var(--b) + 56px);
+  }
+
+  .cm:is([data-view="scout"], [data-view="seek"]) .cm-stick {
+    bottom: calc(var(--b) + 26px);
+  }
+
+  .cm:is([data-view="scout"], [data-view="seek"]) .cm-round {
+    width: 58px;
+    height: 58px;
+  }
+
+  .cm-whistle {
+    padding: 9px 18px;
+  }
+
+  .cm-whistle__label {
+    font-size: 20px;
+  }
+
+  .cm-banner {
+    top: 34%;
+    padding: 14px 28px 15px;
+  }
+
+  .cm-banner__sub {
+    margin-top: 3px;
+    font-size: 14px;
+  }
+
+  .cm-card {
+    bottom: calc(var(--b) + 10px);
+    padding: 13px 24px 15px;
+  }
+
+  .cm-card h1 {
+    margin: 1px 0 3px;
+    font-size: 30px;
+  }
+
+  .cm-card p {
+    font-size: 14px;
+  }
+
+  /* Debajo del cartel de la sala y del boton de salir. */
+  .cm-table {
+    top: calc(50% + 22px);
+    max-height: calc(100vh - 54px);
+    padding: 10px 16px 12px;
+    z-index: 2;
+  }
+
+  .cm-table h2 {
+    margin-bottom: 6px;
+    font-size: 22px;
+  }
+
+  .cm-table li {
+    padding: 4px 10px;
+  }
+
+  .cm-table__name {
+    font-size: 14px;
+  }
+
+  .cm-table__name small {
+    display: inline;
+    margin-left: 8px;
+  }
+}
+
+/* Con muchos jugadores la tabla acostada va en dos columnas. */
+@media (max-height: 520px) and (min-width: 540px) {
+  .cm-table:has(li:nth-child(5)) {
+    width: min(720px, calc(100vw - 28px));
+  }
+
+  .cm[data-view="reveal"] .cm-table:has(li:nth-child(5)) {
+    right: var(--r);
+  }
+
+  .cm-table:has(li:nth-child(5)) ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cm-table:has(li:nth-child(5)) li {
+    grid-template-columns: 14px 16px minmax(0, 1fr) auto 38px;
+    gap: 7px;
+  }
+}
+
+/* Angosto con mouse (ventana chica): las poses no entran en una fila. */
+@media (min-width: 600px) and (max-width: 1080px) and (min-height: 521px) {
+  /* La lista de escondidos queda a la izquierda, a la misma altura. */
+  .cm[data-view="seek"] .cm-tip {
+    max-width: min(440px, calc(100vw - 350px));
+  }
+
+  .cm-poses {
+    left: var(--l);
+    transform: none;
+    max-width: calc(100vw - 190px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+}
+
+@media (max-height: 520px) and (max-width: 640px) {
+  .cm-poses {
+    left: 0;
+    right: 0;
+    transform: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+    touch-action: pan-x;
+  }
+}
+
+/* El celu mas angosto, acostado (568 x 320): con la sala llena la barra llega hasta el boton de
+   salir. Se corre un poco. */
+@media (max-height: 520px) and (max-width: 600px) {
+  :root.cm-live .mg-room-strip {
+    left: calc(50% + 24px);
+  }
+
+  .cm-heat {
+    top: 40px;
+  }
+}
+
+/* Acostado y con la barra del navegador a la vista quedan 280 a 340 px de alto: los colores
+   usados van en una sola fila y el joystick se achica, que si no se pisaban. */
+@media (max-height: 345px) {
+  .cm-plate {
+    top: 44px;
+  }
+
+  .cm-colors,
+  .cm.is-touch .cm-colors {
+    top: 84px;
+    flex-wrap: nowrap;
+    max-width: none;
+  }
+
+  .cm-swatch {
+    width: 42px;
+    height: 42px;
+  }
+
+  .cm-chip {
+    width: 32px;
+    height: 32px;
+  }
+
+  .cm-chip:nth-child(n + 6) {
+    display: none;
+  }
+
+  .cm-stick {
+    width: 80px;
+    height: 80px;
+    bottom: calc(var(--b) + 66px);
+  }
+
+  .cm.is-touch .cm-modes .cm-tool + .cm-tool::after {
+    width: calc(200% + 3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-heat[data-level="3"],
+  .cm-plate.is-urgent,
+  .cm-swatch.is-empty svg {
+    animation: none;
+  }
+}
