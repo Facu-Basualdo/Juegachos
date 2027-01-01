@@ -1,213 +1,127 @@
 import { TOTAL_ROUNDS } from "./constants";
 import { LeaderboardPanel } from "../../../shared/LeaderboardPanel";
 import { HowToPanel } from "../../../shared/HowToPanel";
+import { drawDesk } from "./desk";
+import { computeLayout } from "./layout";
+import { Watch } from "./Watch";
 
 export type RoundStatus = "empty" | "success" | "foul";
 
+interface RoundRow { target: number; stopped: number; diff: number; foul: boolean }
+
+const MAX_PIXELS = 3_200_000;
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+/** "+123 ms": el signo dice para que lado fue el error. */
+const signed = (diff: number): string => `${diff > 0 ? "+" : diff < 0 ? "−" : ""}${Math.abs(diff)} ms`;
+
+/**
+ * El escritorio en DOM: el reloj (`Watch`), la ficha con el objetivo y el casillero del
+ * resultado, la nota con la indicacion y el papel de inicio / final. El estado es la
+ * clase `state-*` del card, que tambien abre y cierra la tapa (ver style.css).
+ */
 export class Hud {
-  private readonly mainCard: HTMLDivElement;
-  private readonly statusText: HTMLDivElement;
-  private readonly subStatusText: HTMLDivElement;
-  private readonly targetContainer: HTMLDivElement;
-  private readonly targetLabel: HTMLSpanElement;
-  private readonly targetTimeEl: HTMLSpanElement;
+  private readonly host: HTMLElement;
+  private readonly desk = el("canvas", "desk");
+  private readonly watch = new Watch();
+  private readonly mainCard = el("div", "reaction-card state-idle");
 
-  // SVG Progress Ring
-  private readonly svgRingContainer: HTMLDivElement;
-  private readonly ringCircle: SVGCircleElement;
-  private readonly ringTrack: SVGCircleElement;
+  private readonly ticketHead = el("div", "ticket__head");
+  private readonly targetTimeEl = el("div", "ticket__target");
+  private readonly stoppedEl = el("div", "ticket__stopped");
+  private readonly stampEl = el("div", "ticket__stamp");
+  private readonly statusText = el("div", "reaction-card__status");
+  private readonly subStatusText = el("div", "reaction-card__substatus");
 
-  // HUD top bar elements
-  private readonly hudBar: HTMLDivElement;
-  private readonly roundIndicator: HTMLDivElement;
-  private readonly averageIndicator: HTMLDivElement;
-  private readonly dotsContainer: HTMLDivElement;
+  private readonly overlayEl = el("div", "overlay");
+  private readonly titleEl = el("div", "overlay__title");
+  private readonly subtitleEl = el("div", "overlay__subtitle");
+  private readonly scoreLineEl = el("div", "overlay__score");
+  private readonly ratingEl = el("div", "overlay__rating");
+  private readonly tableContainerEl = el("div", "overlay__table-container");
+  private readonly hintEl = el("div", "overlay__hint");
 
-  // Overlays
-  private readonly overlayEl: HTMLDivElement;
-  private readonly titleEl: HTMLDivElement;
-  private readonly subtitleEl: HTMLDivElement;
-  private readonly scoreLineEl: HTMLDivElement;
-  private readonly ratingEl: HTMLDivElement;
-  private readonly tableContainerEl: HTMLDivElement;
-  private readonly hintEl: HTMLDivElement;
-
-  // Countdown
-  private readonly countdownEl: HTMLDivElement;
-
+  private readonly countdownEl = el("div", "countdown");
   private readonly leaderboard = new LeaderboardPanel();
+  private target = 0;
+  private frame = 0;
 
   constructor(container: HTMLElement) {
-    // Create main card
-    this.mainCard = document.createElement("div");
-    this.mainCard.className = "reaction-card state-idle";
+    this.host = container;
+    this.desk.setAttribute("aria-hidden", "true");
 
-    const contentWrapper = document.createElement("div");
-    contentWrapper.className = "reaction-card__content";
+    const ticket = el("div", "ticket");
+    const goal = el("div", "ticket__field");
+    goal.append(this.ticketHead, this.targetTimeEl);
+    const result = el("div", "ticket__field ticket__field--result");
+    result.append(el("div", "ticket__head", "Frenaste en"), this.stoppedEl);
+    ticket.append(goal, result, this.stampEl);
 
-    // SVG Progress Ring
-    this.svgRingContainer = document.createElement("div");
-    this.svgRingContainer.className = "progress-ring-container";
-    
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("width", "280");
-    svg.setAttribute("height", "280");
-    svg.setAttribute("viewBox", "0 0 280 280");
-    svg.setAttribute("class", "progress-ring");
+    const note = el("div", "note");
+    note.append(this.statusText, this.subStatusText);
+    this.mainCard.append(this.desk, this.watch.root, ticket, note);
 
-    // Circle track (grey background)
-    this.ringTrack = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    this.ringTrack.setAttribute("cx", "140");
-    this.ringTrack.setAttribute("cy", "140");
-    this.ringTrack.setAttribute("r", "120");
-    this.ringTrack.setAttribute("stroke", "rgba(255, 255, 255, 0.05)");
-    this.ringTrack.setAttribute("stroke-width", "8");
-    this.ringTrack.setAttribute("fill", "transparent");
-
-    // Glowing golden circle
-    this.ringCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    this.ringCircle.setAttribute("cx", "140");
-    this.ringCircle.setAttribute("cy", "140");
-    this.ringCircle.setAttribute("r", "120");
-    this.ringCircle.setAttribute("stroke", "#ffdd53");
-    this.ringCircle.setAttribute("stroke-width", "8");
-    this.ringCircle.setAttribute("fill", "transparent");
-    // Circumference = 2 * Math.PI * 120 = ~753.98
-    const circumference = 2 * Math.PI * 120;
-    this.ringCircle.setAttribute("stroke-dasharray", `${circumference}`);
-    this.ringCircle.setAttribute("stroke-dashoffset", `${circumference}`);
-    this.ringCircle.setAttribute("transform", "rotate(-90 140 140)");
-    
-    svg.append(this.ringTrack, this.ringCircle);
-    this.svgRingContainer.append(svg);
-
-    // Centered stack inside the ring, holding the stopwatch time + hint
-    const ringCenter = document.createElement("div");
-    ringCenter.className = "ring-center";
-
-    // Stopwatch digital digits
-    this.statusText = document.createElement("div");
-    this.statusText.className = "reaction-card__status";
-    this.statusText.textContent = "Crono Ciego";
-
-    this.subStatusText = document.createElement("div");
-    this.subStatusText.className = "reaction-card__substatus";
-    this.subStatusText.textContent = "presiona ENTER o haz clic para comenzar";
-
-    ringCenter.append(this.statusText, this.subStatusText);
-    this.svgRingContainer.append(ringCenter);
-
-    // Target Time Box (shows during round)
-    this.targetContainer = document.createElement("div");
-    this.targetContainer.className = "target-time-box hidden";
-    
-    this.targetLabel = document.createElement("span");
-    this.targetLabel.className = "target-time-box__label";
-    this.targetLabel.textContent = "OBJETIVO: ";
-    
-    this.targetTimeEl = document.createElement("span");
-    this.targetTimeEl.className = "target-time-box__time";
-    
-    this.targetContainer.append(this.targetLabel, this.targetTimeEl);
-
-    contentWrapper.append(this.svgRingContainer, this.targetContainer);
-    this.mainCard.append(contentWrapper);
-
-    // Create HUD top bar (visible during gameplay)
-    this.hudBar = document.createElement("div");
-    this.hudBar.className = "hud-bar hidden";
-
-    this.roundIndicator = document.createElement("div");
-    this.roundIndicator.className = "hud-bar__round";
-    this.roundIndicator.textContent = "RONDA 1 DE 5";
-
-    this.dotsContainer = document.createElement("div");
-    this.dotsContainer.className = "hud-bar__dots";
-    for (let i = 0; i < TOTAL_ROUNDS; i++) {
-      const dot = document.createElement("div");
-      dot.className = "hud-bar__dot is-empty";
-      this.dotsContainer.append(dot);
-    }
-
-    this.averageIndicator = document.createElement("div");
-    this.averageIndicator.className = "hud-bar__average";
-    this.averageIndicator.textContent = "DESVIACIÓN: -- ms";
-
-    this.hudBar.append(this.roundIndicator, this.dotsContainer, this.averageIndicator);
-
-    // Create full screen overlay (start / gameover)
-    this.overlayEl = document.createElement("div");
-    this.overlayEl.className = "overlay";
-
-    this.titleEl = document.createElement("div");
-    this.titleEl.className = "overlay__title";
-
-    this.subtitleEl = document.createElement("div");
-    this.subtitleEl.className = "overlay__subtitle";
-
-    this.scoreLineEl = document.createElement("div");
-    this.scoreLineEl.className = "overlay__score";
-
-    this.ratingEl = document.createElement("div");
-    this.ratingEl.className = "overlay__rating";
-
-    this.tableContainerEl = document.createElement("div");
-    this.tableContainerEl.className = "overlay__table-container";
-
-    this.hintEl = document.createElement("div");
-    this.hintEl.className = "overlay__hint";
-
-    this.overlayEl.append(
-      this.titleEl,
-      this.subtitleEl,
-      this.scoreLineEl,
-      this.ratingEl,
-      this.tableContainerEl,
-      this.hintEl
-    );
-    this.leaderboard.mount(this.overlayEl);
+    const sheet = el("div", "overlay__sheet");
+    sheet.append(this.titleEl, this.subtitleEl, this.scoreLineEl, this.ratingEl, this.tableContainerEl);
+    this.leaderboard.mount(sheet);
+    sheet.append(this.hintEl);
+    this.overlayEl.append(sheet);
     // Como se juega con iconos (el howTo del meta.ts): solo en la pantalla de inicio.
     new HowToPanel("blind-time").follow(this.leaderboard);
     this.leaderboard.clear();
 
-    // Create countdown overlay
-    this.countdownEl = document.createElement("div");
-    this.countdownEl.className = "countdown";
+    container.append(this.mainCard, this.overlayEl, this.countdownEl);
+    this.layout();
+    window.addEventListener("resize", this.onResize);
+  }
 
-    // Assemble container
-    container.append(this.mainCard, this.hudBar, this.overlayEl, this.countdownEl);
+  private onResize = (): void => {
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(() => this.layout());
+  };
+
+  private layout(): void {
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    if (!w || !h) return;
+    const l = computeLayout(w, h);
+    const scale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h)));
+    this.desk.width = Math.round(w * scale);
+    this.desk.height = Math.round(h * scale);
+    const ctx = this.desk.getContext("2d")!;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    drawDesk(ctx, l);
+    this.watch.resize(l.r);
+
+    this.host.classList.toggle("is-narrow", l.narrow);
+    const set = (name: string, v: number): void => this.host.style.setProperty(name, `${v}px`);
+    set("--cx", l.cx);
+    set("--cy", l.cy);
+    set("--r", l.r);
+    for (const [name, box] of [["ticket", l.ticket], ["note", l.note]] as const) {
+      set(`--${name}-x`, box.x);
+      set(`--${name}-y`, box.y);
+      set(`--${name}-w`, box.w);
+      set(`--${name}-h`, box.h);
+    }
   }
 
   showStart(bestScore: number | null): void {
-    this.overlayEl.classList.remove("hidden");
-    this.hudBar.classList.add("hidden");
-    this.targetContainer.classList.add("hidden");
-    this.setRingOffset(0);
-
-    this.titleEl.textContent = "CRONO CIEGO";
+    this.overlayEl.className = "overlay is-start";
+    this.titleEl.textContent = "Crono Ciego";
     this.subtitleEl.textContent =
-      "Te mostraremos un tiempo objetivo (entre 3 y 12 segundos). El reloj comenzará a contar y a los 1.5 segundos desaparecerá la pantalla. ¡Detenlo lo más cerca posible del objetivo!";
-
-    if (bestScore !== null) {
-      this.scoreLineEl.textContent = `MEJOR DESVIACIÓN: ${bestScore.toFixed(0)} ms`;
-      this.scoreLineEl.style.display = "block";
-    } else {
-      this.scoreLineEl.textContent = "";
-      this.scoreLineEl.style.display = "none";
-    }
-
-    this.ratingEl.textContent = "";
+      "Te piden un tiempo de entre 3 y 12 segundos. Al segundo y medio se cierra la tapa: frená lo más cerca que puedas.";
+    this.scoreLineEl.textContent = bestScore !== null ? `Tu mejor error: ${bestScore.toFixed(0)} ms` : "";
+    this.scoreLineEl.style.display = bestScore !== null ? "" : "none";
     this.ratingEl.style.display = "none";
-    this.tableContainerEl.innerHTML = "";
     this.tableContainerEl.style.display = "none";
-
-    this.hintEl.textContent = "presiona ENTER o haz clic en cualquier lugar para comenzar";
-
-    // Reset card
-    this.mainCard.className = "reaction-card state-idle";
-    this.statusText.textContent = "Crono Ciego";
-    this.subStatusText.textContent = "presiona ENTER o haz clic para comenzar";
-
+    this.hintEl.textContent = "Tocá la pantalla o apretá ENTER para empezar";
+    this.setCard("state-idle", "", "");
     this.leaderboard.clear();
   }
 
@@ -221,11 +135,10 @@ export class Hud {
       this.countdownEl.textContent = "";
       return;
     }
-
     if (this.countdownEl.textContent === text) return;
     this.countdownEl.textContent = text;
     this.countdownEl.classList.remove("is-shown");
-    void this.countdownEl.offsetWidth; // Reflow
+    void this.countdownEl.offsetWidth; // Reflow para reiniciar la animacion
     this.countdownEl.classList.add("is-shown");
   }
 
@@ -234,180 +147,103 @@ export class Hud {
   }
 
   showWaitingState(roundNum: number, targetSec: number, currentAverage: number | null): void {
-    this.hudBar.classList.remove("hidden");
-    this.targetContainer.classList.remove("hidden");
-    
-    this.mainCard.className = "reaction-card state-wait";
-    this.statusText.textContent = "Preparado...";
-    this.subStatusText.textContent = "espera al inicio";
-    
-    this.targetTimeEl.textContent = `${targetSec.toFixed(1)}s`;
-
-    this.roundIndicator.textContent = `RONDA ${roundNum} DE ${TOTAL_ROUNDS}`;
-    this.updateAverageDisplay(currentAverage);
-    this.setRingOffset(0);
-    this.svgRingContainer.classList.remove("blind-ring");
+    this.target = targetSec;
+    this.ticketHead.textContent = TOTAL_ROUNDS > 1 ? `Objetivo ${roundNum} de ${TOTAL_ROUNDS}` : "Tu objetivo";
+    this.targetTimeEl.replaceChildren(targetSec.toFixed(1), el("small", "", "s"));
+    this.stoppedEl.textContent = "";
+    this.stampEl.textContent = "";
+    this.watch.setMarks(targetSec, null);
+    this.watch.setTime(0, 2);
+    this.setCard("state-wait", "Preparate", currentAverage === null ? "Ya arranca el cronómetro" : `Error promedio: ${currentAverage.toFixed(0)} ms`);
   }
 
+  /** Reloj a la vista. Es lo unico que se actualiza por cuadro. */
   showActiveState(currentTime: number): void {
-    this.mainCard.className = "reaction-card state-running";
-    this.statusText.textContent = `${currentTime.toFixed(2)}s`;
-    this.subStatusText.textContent = "¡CUIDADO!";
+    if (!this.mainCard.classList.contains("state-running")) {
+      this.setCard("state-running", "Mirá el ritmo", "No toques todavía: se va a cerrar la tapa");
+    }
+    this.watch.setTime(currentTime, 2);
   }
 
+  /** Tapa cerrada. A partir de aca la pantalla queda quieta hasta que se frene. */
   showBlindState(): void {
-    this.mainCard.className = "reaction-card state-blind";
-    this.statusText.textContent = "CIEGO";
-    this.subStatusText.textContent = "¡DETÉN EL RELOJ AHORA!";
-    this.svgRingContainer.classList.add("blind-ring");
+    this.setCard("state-blind", "A ciegas", `Frená cuando creas que pasaron ${this.target.toFixed(1)} s`);
   }
 
   showResultState(stoppedTime: number, targetTime: number, diffMs: number): void {
-    this.mainCard.className = "reaction-card state-result";
-    
-    const sign = diffMs >= 0 ? "+" : "-";
-    const absoluteDiff = Math.abs(diffMs);
-    
-    this.statusText.textContent = `${stoppedTime.toFixed(3)}s`;
-    this.subStatusText.textContent = `Objetivo: ${targetTime.toFixed(1)}s (${sign}${absoluteDiff.toFixed(0)} ms). Presiona ENTER para continuar`;
+    this.watch.setMarks(targetTime, stoppedTime);
+    this.watch.setTime(stoppedTime, 3);
+    this.stoppedEl.replaceChildren(stoppedTime.toFixed(3), el("small", "", "s"));
+    this.stampEl.textContent = signed(diffMs);
+    const way = diffMs === 0 ? "¡Clavado!" : diffMs > 0 ? "Te pasaste" : "Te quedaste corto";
+    this.setCard("state-result", way, "Tocá o apretá ENTER para seguir");
   }
 
-  showEarlyClickState(): void {
-    this.mainCard.className = "reaction-card state-early";
-    this.statusText.textContent = "Fallo";
-    this.subStatusText.textContent = "¡Demasiado pronto! Presiona ENTER para reintentar la ronda";
-    this.setRingOffset(0);
+  showEarlyClickState(late: boolean): void {
+    this.stampEl.textContent = "Nulo";
+    this.setCard(
+      "state-early",
+      late ? "Se acabó el tiempo" : "Demasiado pronto",
+      `${late ? "Esperaste más de 15 segundos." : "La tapa seguía abierta."} Tocá o apretá ENTER para repetir`,
+    );
   }
 
-  showGameOver(
-    roundsData: { target: number; stopped: number; diff: number; foul: boolean }[],
-    average: number,
-    isNewBest: boolean,
-    bestAverage: number
-  ): void {
-    this.overlayEl.classList.remove("hidden");
-    this.hudBar.classList.add("hidden");
-    this.targetContainer.classList.add("hidden");
-
-    this.titleEl.textContent = isNewBest ? "¡NUEVO RÉCORD!" : "RESULTADOS";
-    this.subtitleEl.textContent = "Aquí tienes el desglose de tu precisión de tiempo:";
-
-    this.scoreLineEl.style.display = "block";
-    this.scoreLineEl.textContent = `DESVIACIÓN PROMEDIO: ${average.toFixed(1)} ms`;
-
-    // Rating display
-    this.ratingEl.style.display = "inline-block";
+  showGameOver(roundsData: RoundRow[], average: number, isNewBest: boolean, bestAverage: number): void {
+    this.overlayEl.className = "overlay is-results";
+    this.titleEl.textContent = isNewBest ? "¡Nuevo récord!" : "Resultado";
+    this.subtitleEl.textContent = TOTAL_ROUNDS > 1 ? "Error promedio" : "Tu error";
+    this.scoreLineEl.style.display = "";
+    this.scoreLineEl.replaceChildren(TOTAL_ROUNDS > 1 ? average.toFixed(1) : average.toFixed(0), el("small", "", "ms"));
+    this.ratingEl.style.display = "";
     this.ratingEl.textContent = this.getRatingLabel(average);
-    this.ratingEl.className = `overlay__rating rating-${this.getRatingClass(average)}`;
+    this.tableContainerEl.style.display = "";
+    this.tableContainerEl.replaceChildren(this.buildTable(roundsData));
+    this.hintEl.textContent = `Tocá o apretá ENTER para volver a jugar · tu mejor error: ${bestAverage.toFixed(0)} ms`;
 
-    // Build rounds table
-    this.tableContainerEl.style.display = "block";
-    this.tableContainerEl.innerHTML = "";
+    // El reloj queda abierto al lado, con la ultima marca: tambien si se llega aca por
+    // un F5 en la sala, donde no hubo pantalla de resultado antes.
+    const last = roundsData.filter((r) => !r.foul).pop();
+    if (last) {
+      this.watch.setMarks(last.target, last.stopped);
+      this.watch.setTime(last.stopped, 3);
+    }
+    this.setCard("state-idle", "", "");
+  }
 
-    const table = document.createElement("table");
-    table.className = "results-table";
-
-    // Header
-    const trHead = document.createElement("tr");
-    const th1 = document.createElement("th");
-    th1.textContent = "Ronda";
-    const th2 = document.createElement("th");
-    th2.textContent = "Objetivo";
-    const th3 = document.createElement("th");
-    th3.textContent = "Detenido";
-    const th4 = document.createElement("th");
-    th4.textContent = "Error";
-    trHead.append(th1, th2, th3, th4);
-    table.append(trHead);
-
-    // Rows
-    roundsData.forEach((round, index) => {
-      const tr = document.createElement("tr");
-      const td1 = document.createElement("td");
-      td1.textContent = `Ronda ${index + 1}`;
-      
-      const td2 = document.createElement("td");
-      td2.textContent = `${round.target.toFixed(1)}s`;
-      
-      const td3 = document.createElement("td");
-      td3.textContent = round.foul ? "Fallo" : `${round.stopped.toFixed(2)}s`;
-      
-      const td4 = document.createElement("td");
-      if (round.foul) {
-        td4.textContent = "Penalización";
-        td4.style.color = "#ef4444";
-      } else {
-        const sign = round.diff >= 0 ? "+" : "";
-        td4.textContent = `${sign}${round.diff.toFixed(0)} ms`;
-        td4.style.color = Math.abs(round.diff) < 150 ? "#10b981" : "#f59e0b";
-      }
-      
-      tr.append(td1, td2, td3, td4);
+  private buildTable(rounds: RoundRow[]): HTMLTableElement {
+    const table = el("table", "results-table");
+    const head = el("tr", "");
+    const many = TOTAL_ROUNDS > 1;
+    for (const t of [...(many ? ["Ronda"] : []), "Objetivo", "Frenaste en", "Error"]) head.append(el("th", "", t));
+    table.append(head);
+    rounds.forEach((round, i) => {
+      const tr = el("tr", "");
+      if (many) tr.append(el("td", "", String(i + 1)));
+      tr.append(
+        el("td", "", `${round.target.toFixed(1)} s`),
+        el("td", "", round.foul ? "Nulo" : `${round.stopped.toFixed(3)} s`),
+        el("td", "results-table__diff", round.foul ? "--" : signed(round.diff)),
+      );
       table.append(tr);
     });
-
-    this.tableContainerEl.append(table);
-
-    // Hint text
-    this.hintEl.textContent = `presiona ENTER o haz clic para volver a jugar · mejor desviación: ${bestAverage.toFixed(0)} ms`;
-
-    // Reset card
-    this.mainCard.className = "reaction-card state-idle";
+    return table;
   }
 
-  updateRoundProgress(roundNum: number, statuses: RoundStatus[]): void {
-    const dots = this.dotsContainer.children;
-    for (let i = 0; i < TOTAL_ROUNDS; i++) {
-      const dot = dots[i] as HTMLDivElement;
-      const status = statuses[i] || "empty";
-
-      dot.className = "hud-bar__dot";
-      if (status === "empty") {
-        dot.classList.add("is-empty");
-      } else if (status === "success") {
-        dot.classList.add("is-success");
-      } else if (status === "foul") {
-        dot.classList.add("is-foul");
-      }
-
-      if (i === roundNum - 1 && status === "empty") {
-        dot.classList.add("is-active");
-      }
-    }
-  }
-
-  private updateAverageDisplay(average: number | null): void {
-    if (average === null) {
-      this.averageIndicator.textContent = "DESVIACIÓN: -- ms";
-    } else {
-      this.averageIndicator.textContent = `DESVIACIÓN: ${average.toFixed(0)} ms`;
-    }
-  }
-
-  /**
-   * Sets progress offset on the SVG ring.
-   * @param ratio value between 0 and 1
-   */
-  setRingOffset(ratio: number): void {
-    const circumference = 2 * Math.PI * 120;
-    const clamped = Math.max(0, Math.min(1, ratio));
-    const offset = circumference * (1 - clamped);
-    this.ringCircle.setAttribute("stroke-dashoffset", `${offset}`);
+  private setCard(state: string, status: string, sub: string): void {
+    this.mainCard.className = `reaction-card ${state}`;
+    this.statusText.textContent = status;
+    this.subStatusText.textContent = sub;
   }
 
   private getRatingLabel(average: number): string {
-    if (average < 50) return "Reloj Suizo";
-    if (average < 150) return "Cronometrador Maestro";
+    if (average < 50) return "Reloj suizo";
+    if (average < 150) return "Cronometrador maestro";
     if (average < 300) return "Excelente";
     if (average < 600) return "Aceptable";
     return "Descalibrado";
   }
 
-  private getRatingClass(average: number): string {
-    if (average < 50) return "divine";
-    if (average < 150) return "ultra";
-    if (average < 300) return "fast";
-    if (average < 600) return "average";
-    return "slow";
+  dispose(): void {
+    window.removeEventListener("resize", this.onResize);
   }
 }

@@ -41,6 +41,15 @@ function blip(freqFrom: number, freqTo: number, duration: number, type: Oscillat
   osc.stop(ctx.currentTime + duration);
 }
 
+/** Golpe de la corona: mecanico y cortisimo. Solo al arrancar y al frenar. */
+function pusher(): void {
+  blip(2100, 480, 0.03, "square", 0.05);
+}
+
+/**
+ * NO hay sonido al cerrarse la tapa ni mientras esta cerrada: seria una referencia de
+ * tiempo que el juego no da.
+ */
 export class SoundEffects {
   /** Countdown number ticks (3, 2, 1) */
   static playTick(): void {
@@ -49,7 +58,8 @@ export class SoundEffects {
 
   /** Start gameplay beep (YA!) */
   static playStart(): void {
-    blip(1000, 1500, 0.15, "triangle", 0.15);
+    pusher();
+    blip(1000, 1500, 0.15, "triangle", 0.13);
   }
 
   /** Stopped close to target (< 150 ms) */
@@ -57,8 +67,9 @@ export class SoundEffects {
     const ctx = resumed();
     if (!ctx) return;
     const now = ctx.currentTime;
-    
-    // Arpeggio C major
+    pusher();
+
+    // Campanita de repeticion: do mayor
     [523.25, 659.25, 783.99].forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -76,7 +87,8 @@ export class SoundEffects {
 
   /** Stopped with moderate precision */
   static playNeutral(): void {
-    blip(600, 650, 0.12, "sine", 0.12);
+    pusher();
+    blip(600, 650, 0.14, "sine", 0.12);
   }
 
   /** Early click or timeout fail */

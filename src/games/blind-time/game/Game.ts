@@ -213,16 +213,15 @@ export class Game {
     
     const currentAverage = this.calculateCurrentAverage();
     this.hud.showWaitingState(this.currentRound, this.targetTime, currentAverage);
-    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses);
     this.hud.showCountdown(COUNTDOWN_LABELS[0]);
   }
   
-  private handleEarlyClick(): void {
+  /** Falta: freno con la tapa abierta o, con `late`, se paso el tope sin frenar. */
+  private handleEarlyClick(late = false): void {
     this.state = "earlyClick";
     this.roundStatuses[this.currentRound - 1] = "foul";
     
-    this.hud.showEarlyClickState();
-    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses);
+    this.hud.showEarlyClickState(late);
     SoundEffects.playFail();
     this.saveRun();
   }
@@ -244,7 +243,6 @@ export class Game {
     this.state = "stopped";
     
     this.hud.showResultState(this.stoppedTime, this.targetTime, diffMs);
-    this.hud.updateRoundProgress(this.currentRound, this.roundStatuses);
     // Recien aca la ronda quedo registrada: es el momento de persistirla.
     this.saveRun();
 
@@ -321,7 +319,7 @@ export class Game {
       // Auto timeout if player waits way too long (e.g. 15s or targetTime + 3s)
       const maxLimit = Math.max(15, this.targetTime + 3);
       if (elapsed >= maxLimit) {
-        this.handleEarlyClick(); // treats as foul/early click so they can retry
+        this.handleEarlyClick(true); // treats as foul/early click so they can retry
         return;
       }
 
@@ -333,10 +331,7 @@ export class Game {
       } else {
         this.hud.showActiveState(elapsed);
       }
-      
-      // Update progress ring ratio
-      const ratio = elapsed / this.targetTime;
-      this.hud.setRingOffset(ratio);
+      // Con la tapa cerrada no se actualiza NADA del HUD: ni lo que no se ve.
     }
   }
   
@@ -344,5 +339,6 @@ export class Game {
     this.containerEl.removeEventListener("mousedown", this.handleInteraction);
     this.containerEl.removeEventListener("touchstart", this.handleTouchInteraction);
     window.removeEventListener("keydown", this.handleKeyDown);
+    this.hud.dispose();
   }
 }
