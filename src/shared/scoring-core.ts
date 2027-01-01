@@ -42,6 +42,14 @@ export interface GameScoring {
    * mismo numero significaria dos cosas distintas en un mismo tablero.
    */
   roomRanked?: boolean;
+  /**
+   * Temporada del ranking. Se cambia cuando una revision del juego mueve la
+   * dificultad o el puntaje y las marcas viejas dejan de ser comparables: el
+   * ranking arranca de cero en un tablero nuevo y las filas anteriores quedan en
+   * la tabla `scores` sin borrarse. Es un sufijo del `variant` guardado (ver
+   * `boardVariant` en scoring.ts); el juego sigue usando sus variantes de siempre.
+   */
+  season?: string;
 }
 
 /** Ver `GameScoring.ranking`. */

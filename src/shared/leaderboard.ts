@@ -1,5 +1,5 @@
 import { getSupabase } from "./supabase";
-import { getDirection, getRankingMetric, type Direction } from "./scoring";
+import { boardVariant, getDirection, getRankingMetric, type Direction } from "./scoring";
 import { getNickname } from "./nickname";
 
 /**
@@ -146,7 +146,7 @@ export async function submitScore(
   const player = opts.player ?? getNickname();
   if (!player) return false;
 
-  const base = { game_id: gameId, variant: opts.variant ?? "", player, score };
+  const base = { game_id: gameId, variant: boardVariant(gameId, opts.variant), player, score };
   const row: Record<string, unknown> = { ...base, source: opts.source ?? "solo" };
   if (opts.place !== undefined && opts.players !== undefined) {
     row.place = opts.place;
@@ -233,7 +233,7 @@ async function fetchBest(gameId: string, opts: FetchOpts): Promise<ScoreRow[]> {
   const callRpc = async (): Promise<void> => {
     const { data, error } = await supabase.rpc("leaderboard_best", {
       p_game_id: gameId,
-      p_variant: opts.variant ?? "",
+      p_variant: boardVariant(gameId, opts.variant),
       p_ascending: ascending,
       p_since: since,
       p_limit: limit,
@@ -258,7 +258,7 @@ async function fetchBest(gameId: string, opts: FetchOpts): Promise<ScoreRow[]> {
     .from("scores")
     .select("player, score, created_at")
     .eq("game_id", gameId)
-    .eq("variant", opts.variant ?? "");
+    .eq("variant", boardVariant(gameId, opts.variant));
   if (since) query = query.gte("created_at", since);
   const { data: rows, error: rowsError } = await query
     .order("score", { ascending })

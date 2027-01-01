@@ -52,6 +52,17 @@ export function formatScore(gameId: string, score: number, variant?: string): st
   return fmt ? fmt(score) : String(score);
 }
 
+/**
+ * `variant` con el que se guarda y se lee un tablero en la base: el del juego mas
+ * el sufijo de su temporada ("monaco" -> "monaco@2"; sin variante, "@2"). Todo
+ * acceso a la tabla `scores` tiene que pasar por aca; el resto del codigo (juegos,
+ * paneles, landing) habla siempre de la variante logica.
+ */
+export function boardVariant(gameId: string, variant?: string): string {
+  const season = getScoring(gameId).season;
+  return (variant ?? "") + (season ? `@${season}` : "");
+}
+
 /** Que mide el ranking global del juego (ver `GameScoring.ranking`). */
 export function getRankingMetric(gameId: string): RankingMetric {
   return getScoring(gameId).ranking ?? "best";

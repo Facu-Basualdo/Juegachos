@@ -42,6 +42,21 @@ const CSS = `
 .mg-room-strip__light--dead { background: #c81d4a; }
 .mg-room-strip__light--left { background: #9a988a; }
 .mg-room-strip__light--me { box-shadow: 0 0 0 2px #efeee6, 0 0 0 3.5px #111; }
+/* Celu parado: centrado se metia debajo del boton de salir (.mg-back). Va mas chico y
+   contra la derecha, asi entran los dos con la sala llena. */
+@media (max-width: 480px) and (orientation: portrait) {
+  .mg-room-strip {
+    left: auto; right: 0; transform: none; gap: 6px; padding: 5px 9px;
+    border-right: none; border-radius: 0 0 0 12px; font-size: 10px; letter-spacing: 0.3px;
+  }
+  .mg-room-strip__lights { gap: 3px; }
+  .mg-room-strip__light { width: 7px; height: 7px; border-width: 1px; }
+  .mg-room-strip__light--me { box-shadow: 0 0 0 1px #efeee6, 0 0 0 2px #111; }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  .mg-room-strip { gap: 5px; padding: 5px 6px; font-size: 9px; letter-spacing: 0; }
+  .mg-room-strip__lights { gap: 2px; }
+}
 .mg-room {
   position: fixed; inset: 0; z-index: 10000; display: flex;
   align-items: center; justify-content: center; padding: 16px;
