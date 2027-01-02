@@ -19,7 +19,7 @@ export const meta: GameEntry = {
   accent: "#ff5fa2",
   category: "Reflejos",
   order: 1210,
-  added: "2026-12-23",
+  added: "2027-01-02",
   mobile: false,
   // Quieto se cae en la primera pared; esto es la red si una pestaña se cuelga.
   roomTimeLimitSec: 170,

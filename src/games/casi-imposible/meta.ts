@@ -15,8 +15,8 @@ export const meta: GameEntry = {
   },
   accent: "#e5342b",
   category: "Precisión",
-  order: 1100,
-  added: "2026-12-23",
+  order: 1120,
+  added: "2027-01-02",
   mobile: true,
   /** Quieto en el verde no se muere nunca: sin tope, un jugador ausente frena la sala. */
   roomTimeLimitSec: 180,

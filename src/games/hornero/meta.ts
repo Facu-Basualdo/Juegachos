@@ -17,8 +17,8 @@ export const meta: GameEntry = {
   },
   accent: "#d9753f",
   category: "Arcade",
-  order: 1100,
-  added: "2026-12-23",
+  order: 1130,
+  added: "2027-01-02",
   mobile: true,
   /** El server corta a los 180 s (mas la espera y la cuenta regresiva); esto es la red. */
   roomTimeLimitSec: 240,

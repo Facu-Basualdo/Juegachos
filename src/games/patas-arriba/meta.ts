@@ -17,8 +17,8 @@ export const meta: GameEntry = {
   },
   accent: "#13d3c0",
   category: "Arcade",
-  order: 1100,
-  added: "2026-12-23",
+  order: 1140,
+  added: "2027-01-02",
   mobile: true,
   // Una partida normal dura 30 a 90 s; esto es para que un experto no estire la ronda.
   roomTimeLimitSec: 150,

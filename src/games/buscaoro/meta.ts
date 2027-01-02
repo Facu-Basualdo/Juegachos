@@ -15,7 +15,7 @@ export const meta: GameEntry = {
   accent: "#f6bd3f",
   category: "Precisión",
   order: 1200,
-  added: "2026-12-23",
+  added: "2027-01-02",
   mobile: true,
   // La partida dura un minuto y termina sola; esto es la red por si una pestaña se cuelga.
   roomTimeLimitSec: 90,
