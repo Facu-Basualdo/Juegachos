@@ -1,0 +1,765 @@
+/* La Pared. Ver DESIGN.md ("Sábado a la Noche"): placas crema, borde rosa, sombra dura. */
+
+/* Todo el HUD crece con la altura de la ventana: 1 en 800 px, 1.35 en 1080, 1.8 en 1440. */
+:root {
+  --u: clamp(0.9px, 0.125vh, 2px);
+  color-scheme: light;
+  --cream: #fff4df;
+  --pink: #ff5fa2;
+  --pink-d: #c93a7c;
+  --aqua: #17d8cf;
+  --yellow: #ffd23f;
+  --ink: #2b1048;
+  --red: #ff3b30;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #1f0d3d;
+  font-family: "Nunito", "Trebuchet MS", sans-serif;
+  font-weight: 700;
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+.game-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  touch-action: none;
+}
+
+.lp {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.lp__count,
+.lp__pad,
+.lp__keys {
+  visibility: hidden;
+}
+
+.lp.is-on .lp__count,
+.lp.is-on .lp__pad,
+.lp.is-on .lp__keys.is-on {
+  visibility: visible;
+}
+
+.lp__count {
+  position: absolute;
+  top: calc(60 * var(--u));
+  right: calc(16 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: calc(104 * var(--u));
+  padding: calc(4 * var(--u)) calc(14 * var(--u)) calc(7 * var(--u));
+  border: calc(4 * var(--u)) solid var(--ink);
+  border-radius: calc(18 * var(--u));
+  background: var(--cream);
+  box-shadow: 0 calc(6 * var(--u)) 0 var(--pink-d);
+}
+
+.lp__count b {
+  font: 400 calc(58 * var(--u))/1 "Lilita One", sans-serif;
+  color: var(--pink);
+  -webkit-text-stroke: calc(6 * var(--u)) var(--ink);
+  paint-order: stroke fill;
+}
+
+.lp__count b.is-bump {
+  animation: lp-bump 0.4s cubic-bezier(0.2, 2, 0.4, 1);
+}
+
+@keyframes lp-bump {
+  0% {
+    transform: scale(1.7) rotate(-9deg);
+  }
+}
+
+.lp__count span {
+  font-size: calc(13 * var(--u));
+  font-weight: 900;
+  letter-spacing: calc(1.5 * var(--u));
+}
+
+/* Teclas al lado del cuerpo. */
+.lp__keys kbd {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-width: calc(40 * var(--u));
+  padding: calc(5 * var(--u)) calc(10 * var(--u)) calc(7 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(11 * var(--u));
+  background: var(--cream);
+  box-shadow: 0 calc(5 * var(--u)) 0 var(--ink);
+  font: 900 calc(19 * var(--u))/1.1 "Nunito", sans-serif;
+  text-align: center;
+}
+
+.lp__keys kbd.is-crouch {
+  font-size: calc(14 * var(--u));
+  letter-spacing: calc(1 * var(--u));
+}
+
+.lp__keys kbd.is-hit {
+  animation: lp-hit 0.3s ease-out;
+}
+
+@keyframes lp-hit {
+  0% {
+    background: var(--yellow);
+    box-shadow: 0 calc(1 * var(--u)) 0 var(--ink);
+  }
+}
+
+@media (pointer: coarse) {
+  .lp__keys {
+    display: none;
+  }
+}
+
+/* Botones del celu: el cuerpo de izquierda a derecha. */
+.lp__pad {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(calc(10 * var(--u)), env(safe-area-inset-bottom));
+  display: none;
+  justify-content: center;
+  gap: calc(6 * var(--u));
+  padding: 0 calc(8 * var(--u));
+}
+
+@media (pointer: coarse) {
+  .lp__pad {
+    display: flex;
+  }
+}
+
+.lp__btn {
+  flex: 1 1 0;
+  max-width: calc(104 * var(--u));
+  height: calc(104 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(2 * var(--u));
+  padding: calc(5 * var(--u)) calc(2 * var(--u)) calc(7 * var(--u));
+  border: calc(4 * var(--u)) solid var(--ink);
+  border-radius: calc(18 * var(--u));
+  background: var(--cream);
+  box-shadow: 0 calc(6 * var(--u)) 0 var(--pink-d);
+  color: var(--ink);
+  font: 900 calc(11 * var(--u))/1 "Nunito", sans-serif;
+  letter-spacing: calc(0.4 * var(--u));
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lp__btn svg {
+  width: 100%;
+  height: calc(72 * var(--u));
+  fill: var(--pink);
+  stroke: var(--ink);
+  stroke-width: 9;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+
+.lp__btn.is-down {
+  transform: translateY(calc(5 * var(--u)));
+  background: var(--yellow);
+  box-shadow: 0 calc(1 * var(--u)) 0 var(--pink-d);
+}
+
+.lp__say {
+  position: absolute;
+  max-width: 34vw;
+  padding: calc(8 * var(--u)) calc(20 * var(--u)) calc(11 * var(--u));
+  transform: translate(calc(-22 * var(--u)), calc(-100% - 20 * var(--u)));
+  border: calc(4 * var(--u)) solid var(--ink);
+  border-radius: calc(20 * var(--u));
+  background: var(--yellow);
+  box-shadow: 0 calc(6 * var(--u)) 0 var(--ink);
+  text-align: center;
+  visibility: hidden;
+}
+
+/* Colita del globo. */
+.lp__say::after {
+  content: "";
+  position: absolute;
+  left: calc(20 * var(--u));
+  bottom: calc(-22 * var(--u));
+  border: calc(11 * var(--u)) solid transparent;
+  border-top-color: var(--ink);
+  border-left-color: var(--ink);
+}
+
+.lp__say.is-on {
+  visibility: visible;
+  animation: lp-say 0.28s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+@keyframes lp-say {
+  0% {
+    transform: translate(calc(-22 * var(--u)), calc(-60% - 20 * var(--u))) scale(0.3);
+  }
+}
+
+.lp__say strong {
+  display: block;
+  font: 400 calc(30 * var(--u)) / 1.05 "Lilita One", sans-serif;
+  white-space: nowrap;
+}
+
+.lp__say small {
+  font-size: calc(16 * var(--u));
+  font-weight: 900;
+}
+
+/* Zocalo del final. */
+.lp__lower {
+  position: absolute;
+  left: 50%;
+  /* Arriba y no abajo: ahi flotan los que perdieron. */
+  top: calc(50 * var(--u));
+  display: none;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  padding: calc(8 * var(--u)) calc(28 * var(--u)) calc(11 * var(--u));
+  transform: translateX(-50%) rotate(-1.5deg);
+  border: calc(5 * var(--u)) solid var(--ink);
+  border-radius: calc(22 * var(--u));
+  background: var(--cream);
+  box-shadow: 0 calc(8 * var(--u)) 0 var(--pink-d);
+  white-space: nowrap;
+}
+
+.lp__lower.is-on {
+  display: flex;
+  animation: lp-lower 0.5s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+@keyframes lp-lower {
+  0% {
+    transform: translate(-50%, -190%);
+  }
+}
+
+.lp__lower strong {
+  font: 400 calc(50 * var(--u)) / 1 "Lilita One", sans-serif;
+  color: var(--pink);
+  -webkit-text-stroke: calc(8 * var(--u)) var(--ink);
+  paint-order: stroke fill;
+}
+
+.lp__lower span {
+  font-size: calc(22 * var(--u));
+  font-weight: 900;
+}
+
+.lp__pop {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  font: 400 clamp(calc(44 * var(--u)), 9vw, calc(88 * var(--u))) / 1 "Lilita One", sans-serif;
+  color: var(--cream);
+  -webkit-text-stroke: calc(12 * var(--u)) var(--ink);
+  paint-order: stroke fill;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.lp__pop.is-good {
+  color: var(--yellow);
+}
+
+.lp__pop.is-on {
+  animation: lp-pop 0.85s cubic-bezier(0.2, 1, 0.3, 1);
+}
+
+@keyframes lp-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.3) rotate(-8deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.15) rotate(-3deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -55%) scale(1) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -95%) scale(0.9) rotate(-3deg);
+  }
+}
+
+/* Carteles con nombre. */
+.lp__tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--u));
+  padding: calc(1 * var(--u)) calc(9 * var(--u)) calc(2 * var(--u));
+  border: calc(2.5 * var(--u)) solid var(--ink);
+  border-radius: calc(999 * var(--u));
+  background: var(--cream);
+  font-size: calc(14 * var(--u));
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.lp__tag[hidden] {
+  display: none;
+}
+
+.lp__tag b {
+  font: 400 calc(17 * var(--u))/1.2 "Lilita One", sans-serif;
+  color: var(--pink-d);
+}
+
+.lp__tag.is-me {
+  background: var(--yellow);
+}
+
+.lp__tag.is-out {
+  opacity: 0.72;
+}
+
+.lp__tag.is-win {
+  background: var(--yellow);
+  font-size: calc(19 * var(--u));
+  animation: lp-win 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes lp-win {
+  to {
+    box-shadow: 0 0 0 calc(5 * var(--u)) rgba(255, 210, 63, 0.55);
+  }
+}
+
+/* Tira de rivales (celular). */
+.lp__strip {
+  position: absolute;
+  top: calc(52 * var(--u));
+  left: calc(8 * var(--u));
+  right: calc(118 * var(--u));
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(5 * var(--u));
+}
+
+.lp__mini {
+  position: relative;
+  width: calc(54 * var(--u));
+  height: calc(62 * var(--u));
+  padding-top: calc(2 * var(--u));
+  border: calc(2.5 * var(--u)) solid var(--ink);
+  border-radius: calc(11 * var(--u));
+  background: var(--cream);
+  text-align: center;
+  overflow: hidden;
+}
+
+.lp__mini svg {
+  width: 100%;
+  height: calc(40 * var(--u));
+  fill: var(--c);
+  stroke: var(--ink);
+  stroke-width: 10;
+  paint-order: stroke fill;
+}
+
+.lp__mini i {
+  display: block;
+  height: calc(40 * var(--u));
+  font: 400 calc(34 * var(--u))/calc(40 * var(--u)) "Lilita One", sans-serif;
+  color: #0d8f8a;
+}
+
+.lp__mini span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 calc(2 * var(--u));
+  font-size: calc(10 * var(--u));
+  font-weight: 900;
+  line-height: calc(15 * var(--u));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp__mini.is-out {
+  background: #9fe9e4;
+}
+
+.lp__mute {
+  position: absolute;
+  top: calc(10 * var(--u));
+  right: calc(12 * var(--u));
+  z-index: 40;
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  padding: calc(7 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: 50%;
+  background: var(--cream);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.lp__mute svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lp__mute .off,
+.lp__mute.is-off .on {
+  display: none;
+}
+
+.lp__mute.is-off .off {
+  display: inline;
+}
+
+/* ---------- Cuenta regresiva ---------- */
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 16vh;
+  font: 400 clamp(calc(130 * var(--u)), 28vw, calc(260 * var(--u))) / 1 "Lilita One", sans-serif;
+  color: var(--yellow);
+  -webkit-text-stroke: calc(26 * var(--u)) var(--ink);
+  paint-order: stroke fill;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.countdown.is-shown {
+  animation: countdown-pop 0.75s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+@keyframes countdown-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-10deg);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.1) rotate(3deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+/* ---------- Pantallas de inicio y final ---------- */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  padding: calc(58 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u));
+  overflow-y: auto;
+  background: linear-gradient(rgba(43, 16, 72, 0.3), rgba(43, 16, 72, 0.62));
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.overlay.is-end {
+  background: none;
+}
+
+.overlay__card {
+  width: min(clamp(calc(420 * var(--u)), 31vw, calc(560 * var(--u))), 100%);
+  margin: auto;
+  padding: calc(20 * var(--u)) calc(22 * var(--u)) calc(16 * var(--u));
+  border: calc(5 * var(--u)) solid var(--ink);
+  border-radius: calc(28 * var(--u));
+  background: var(--cream);
+  box-shadow: 0 0 0 calc(7 * var(--u)) var(--pink), 0 0 0 calc(12 * var(--u)) var(--ink), 0 calc(24 * var(--u)) 0 calc(4 * var(--u)) rgba(31, 13, 61, 0.5);
+  text-align: center;
+  animation: lp-card 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes lp-card {
+  0% {
+    transform: translateY(calc(60 * var(--u))) rotate(-3deg) scale(0.9);
+    opacity: 0;
+  }
+}
+
+.overlay__title {
+  font: 400 clamp(calc(56 * var(--u)), 13vw, calc(92 * var(--u))) / 0.95 "Lilita One", sans-serif;
+  color: var(--pink);
+  -webkit-text-stroke: calc(12 * var(--u)) var(--ink);
+  paint-order: stroke fill;
+  letter-spacing: calc(1 * var(--u));
+}
+
+.overlay.is-end .overlay__title {
+  font-size: clamp(calc(38 * var(--u)), 8vw, calc(54 * var(--u)));
+  color: var(--yellow);
+}
+
+.overlay__subtitle {
+  margin: calc(10 * var(--u)) auto 0;
+  max-width: calc(400 * var(--u));
+  font-size: calc(18 * var(--u));
+  line-height: 1.3;
+}
+
+.overlay__score {
+  margin-top: calc(6 * var(--u));
+  font: 400 calc(46 * var(--u))/1.1 "Lilita One", sans-serif;
+  color: var(--pink-d);
+}
+
+.overlay__score.is-small {
+  font-size: calc(21 * var(--u));
+}
+
+.overlay__score:empty,
+.overlay__why:empty {
+  display: none;
+}
+
+.overlay__why {
+  display: flex;
+  justify-content: center;
+  gap: calc(14 * var(--u));
+  margin: calc(8 * var(--u)) 0 calc(4 * var(--u));
+}
+
+.overlay__why figure {
+  width: calc(104 * var(--u));
+  padding: calc(5 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(14 * var(--u));
+  background: #ffe1ee;
+}
+
+.overlay__why svg {
+  width: 100%;
+  height: calc(92 * var(--u));
+  stroke: var(--ink);
+  stroke-width: 8;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+
+.overlay__why .is-hole {
+  fill: var(--aqua);
+}
+
+.overlay__why .is-you {
+  fill: var(--red);
+}
+
+.overlay__why figcaption {
+  font-size: calc(13 * var(--u));
+  font-weight: 900;
+}
+
+.overlay__hint {
+  margin-top: calc(12 * var(--u));
+  font-size: calc(16 * var(--u));
+  font-weight: 900;
+  color: var(--pink-d);
+  animation: lp-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes lp-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.overlay .mg-lb {
+  color: var(--ink);
+}
+
+.overlay .mg-lb__list {
+  max-height: min(30vh, calc(280 * var(--u)));
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.overlay .mg-lb__row {
+  background: rgba(43, 16, 72, 0.07);
+}
+
+.overlay .mg-lb__row--me {
+  background: var(--yellow);
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--ink) inset;
+}
+
+.overlay .mg-lb__tab {
+  border-color: var(--ink);
+}
+
+.overlay .mg-lb__tab[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.overlay .mg-lb__input {
+  border-color: var(--ink);
+  background: #fff;
+  color: var(--ink);
+}
+
+.overlay .mg-lb__save {
+  background: var(--ink);
+  color: var(--cream);
+}
+
+/* Los paneles compartidos miden en px fijos: se agrandan con la ventana. */
+.overlay .mg-ht,
+.overlay .mg-lb {
+  zoom: var(--z, 1);
+}
+
+.overlay .mg-ht__note {
+  font-size: 13px;
+  opacity: 0.95;
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .overlay .overlay__card {
+    margin-right: max(calc(26 * var(--u)), 5vw);
+  }
+
+  .overlay {
+    background: linear-gradient(90deg, rgba(43, 16, 72, 0) 40%, rgba(43, 16, 72, 0.55));
+  }
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .overlay.is-end .overlay__card {
+    margin-top: calc(8 * var(--u));
+  }
+
+  .overlay .mg-lb__list {
+    max-height: 20vh;
+  }
+
+  .lp__tag {
+    padding: 0 calc(6 * var(--u)) calc(1 * var(--u));
+    font-size: calc(11 * var(--u));
+  }
+
+  .lp__tag b {
+    font-size: calc(14 * var(--u));
+  }
+
+  .lp__count {
+    min-width: calc(88 * var(--u));
+    padding: calc(2 * var(--u)) calc(10 * var(--u)) calc(5 * var(--u));
+  }
+
+  .lp__count b {
+    font-size: calc(46 * var(--u));
+  }
+
+  .overlay__card {
+    padding: calc(16 * var(--u)) calc(14 * var(--u)) calc(12 * var(--u));
+  }
+
+  .overlay__why svg {
+    height: calc(74 * var(--u));
+  }
+}
+
+@media (max-height: 480px) {
+  .overlay {
+    padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(16 * var(--u));
+  }
+
+  .overlay__card {
+    width: calc(400 * var(--u));
+    padding: calc(8 * var(--u)) calc(14 * var(--u)) calc(8 * var(--u));
+  }
+
+  .overlay__title {
+    font-size: calc(40 * var(--u));
+  }
+
+  .overlay.is-end .overlay__title {
+    font-size: calc(30 * var(--u));
+  }
+
+  .overlay__subtitle {
+    margin-top: calc(4 * var(--u));
+    font-size: calc(14 * var(--u));
+  }
+
+  .overlay__score {
+    margin-top: 0;
+    font-size: calc(30 * var(--u));
+  }
+
+  .overlay__why svg {
+    height: calc(52 * var(--u));
+  }
+
+  .overlay__hint {
+    margin-top: calc(6 * var(--u));
+    font-size: calc(13 * var(--u));
+  }
+
+  .lp__btn {
+    height: calc(78 * var(--u));
+    max-width: calc(92 * var(--u));
+  }
+
+  .lp__btn svg {
+    height: calc(48 * var(--u));
+  }
+}

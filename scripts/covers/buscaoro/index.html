@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Portada de Buscaoro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&display=swap" rel="stylesheet" />
+    <style>
+      body { margin: 0; width: 800px; height: 800px; overflow: hidden; background: #1c0c2c; position: relative; }
+      canvas { position: absolute; inset: 0; }
+      .title {
+        position: absolute; left: 0; right: 0; bottom: 26px; text-align: center;
+        font: 400 158px/1 "Abril Fatface", serif; letter-spacing: -3px; transform: rotate(-3deg);
+      }
+      .title span { position: absolute; left: 0; right: 0; bottom: 0; }
+      .title .back { color: #1c0a24; -webkit-text-stroke: 34px #1c0a24; paint-order: stroke fill; text-shadow: 0 12px 0 #1c0a24, 0 22px 26px rgba(0, 0, 0, 0.8); }
+      .title .side { color: #8f4a10; -webkit-text-stroke: 12px #8f4a10; paint-order: stroke fill; text-shadow: 0 3px 0 #8f4a10, 0 6px 0 #8f4a10, 0 9px 0 #7a3c0c; }
+      .title .face {
+        background: linear-gradient(#fff8d2 12%, #ffd552 40%, #ffab1f 58%, #ffdf78 70%, #f08c12 92%);
+        -webkit-background-clip: text; background-clip: text; color: transparent;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="title"><span class="back">Buscaoro</span><span class="side">Buscaoro</span><span class="face">Buscaoro</span></div>
+    <script type="module" src="./cover.ts"></script>
+  </body>
+</html>

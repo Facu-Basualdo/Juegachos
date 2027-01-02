@@ -1,0 +1,809 @@
+/* Buscaoro. Ver DESIGN.md ("Lámina IX"): papel crema, tinta berenjena y oro. */
+
+:root {
+  color-scheme: light;
+  --paper: #f1e4c6;
+  --paper-shade: #dcc79a;
+  --ink: #2a1430;
+  --gold: #f6bd3f;
+  --gold-dark: #a8480f;
+  --red: #c23a26;
+  --s: 60px;
+  --sky: 176px;
+  --card: clamp(430px, 31vw, 600px);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #2c1437;
+  font-family: "IM Fell English", Georgia, serif;
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+.game-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  touch-action: none;
+}
+
+.bo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.bo__time,
+.bo__score,
+.bo__streak,
+.bo__tip {
+  position: absolute;
+  visibility: hidden;
+}
+
+.bo.is-on .bo__time,
+.bo.is-on .bo__score,
+.bo.is-on .bo__streak {
+  visibility: visible;
+}
+
+.bo__time,
+.bo__score {
+  font-family: "Abril Fatface", Georgia, serif;
+  line-height: 1;
+  color: var(--ink);
+  text-shadow: 0 0 6px var(--paper), 0 0 6px var(--paper), 0 2px 0 var(--paper);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.bo__time {
+  left: calc(50% - var(--s) * 4.1);
+  top: calc(var(--sky) * 0.34);
+  transform: translateX(-50%);
+  font-size: calc(var(--s) * 1.25);
+}
+
+.bo__time.is-low {
+  color: var(--red);
+  animation: bo-beat 1s ease-out infinite;
+}
+
+@keyframes bo-beat {
+  0% {
+    transform: translateX(-50%) scale(1.25);
+  }
+  40% {
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+.bo__score {
+  right: calc(50% - var(--s) * 4.6);
+  top: calc(var(--sky) * 0.07);
+  font-size: calc(var(--s) * 0.82);
+}
+
+.bo__streak {
+  right: calc(50% - var(--s) * 4.6);
+  top: calc(var(--sky) * 0.07 + var(--s) * 0.88);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: "Abril Fatface", Georgia, serif;
+  font-size: 19px;
+}
+
+.bo__streak i {
+  width: 13px;
+  height: 17px;
+  border: 2px solid var(--ink);
+  border-radius: 6px 6px 3px 3px;
+  background: rgba(42, 20, 48, 0.55);
+}
+
+.bo__streak i.on {
+  background: radial-gradient(circle at 50% 60%, #fff6c4 0 20%, #ffb000 60%);
+  box-shadow: 0 0 9px 2px rgba(246, 189, 63, 0.9);
+  animation: bo-lamp 0.35s ease-out;
+}
+
+@keyframes bo-lamp {
+  0% {
+    transform: scale(1.9);
+  }
+}
+
+.bo__streak span {
+  margin-left: 3px;
+  min-width: 44px;
+  text-align: right;
+  padding: 1px 9px 2px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.bo__streak span:empty {
+  visibility: hidden;
+}
+
+/* Al cortarse, las lamparas caen y aparece el aviso. */
+.bo__streak::after {
+  content: "¡Se cortó la racha!";
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 5px;
+  padding: 2px 10px 3px;
+  border: 2px solid var(--ink);
+  background: var(--red);
+  color: #fff4dc;
+  font-family: "IM Fell English", Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.bo__streak.is-lost::after {
+  animation: bo-lost 1.5s ease-out;
+}
+
+.bo__streak.is-lost i {
+  animation: bo-drop 0.5s ease-in;
+}
+
+@keyframes bo-lost {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  12%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes bo-drop {
+  0% {
+    background: var(--gold);
+  }
+  100% {
+    transform: translateY(26px) rotate(50deg);
+    opacity: 0;
+  }
+}
+
+.bo__place {
+  position: absolute;
+  left: calc(50% - var(--s) * 4.1);
+  top: calc(var(--sky) * 0.34 + var(--s) * 1.25);
+  transform: translateX(-50%);
+  visibility: hidden;
+  padding: 1px 10px 2px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bo.is-on .bo__place:not(:empty) {
+  visibility: visible;
+}
+
+.bo__place.is-first {
+  background: var(--gold);
+}
+
+.bo__tip {
+  left: 50%;
+  top: calc(var(--sky) + 14px);
+  transform: translateX(-50%);
+  padding: 5px 13px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.bo__tip.is-on {
+  visibility: visible;
+}
+
+.bo__tip b {
+  margin-right: 5px;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+
+.bo__tip em {
+  display: none;
+  margin-right: 3px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+@media (pointer: coarse) {
+  .bo__tip b {
+    display: none;
+  }
+
+  .bo__tip em {
+    display: inline;
+  }
+}
+
+.bo__banner {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--sky) + (100% - var(--sky)) * 0.4);
+  transform: translate(-50%, -50%);
+  padding: 12px 34px 14px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  outline: 1px solid var(--ink);
+  outline-offset: -7px;
+  text-align: center;
+  visibility: hidden;
+  max-width: calc(100vw - 24px);
+}
+
+.bo__banner.is-on {
+  visibility: visible;
+  animation: bo-banner 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes bo-banner {
+  0% {
+    transform: translate(-50%, -50%) scale(0.5) rotate(-4deg);
+  }
+}
+
+.bo__banner strong {
+  display: block;
+  font-family: "Abril Fatface", Georgia, serif;
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.bo__banner small {
+  font-size: 18px;
+  font-style: italic;
+}
+
+.bo__mute {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 38px;
+  height: 38px;
+  padding: 7px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 40;
+}
+
+.bo__mute svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bo__mute .off,
+.bo__mute.is-off .on {
+  display: none;
+}
+
+.bo__mute.is-off .off {
+  display: inline;
+}
+
+/* Ultimos segundos: borde rojo que late. */
+.bo.is-danger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 90px 10px rgba(226, 64, 44, 0.75);
+  animation: bo-danger 1s ease-in-out infinite;
+}
+
+@keyframes bo-danger {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* ---------- Textos que saltan y carteles de los demas ---------- */
+
+.bo__floats,
+.bo__tags {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.bo__float {
+  position: absolute;
+  text-align: center;
+  white-space: nowrap;
+  font-family: "Abril Fatface", Georgia, serif;
+  color: #e9dbe6;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 7px var(--ink);
+  transform: translate(-50%, -100%);
+  animation: bo-float 1.45s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+.bo__float.is-good {
+  color: #ffd257;
+}
+
+.bo__float strong {
+  display: block;
+  font-weight: 400;
+  font-size: clamp(22px, calc(var(--s) * 0.62), 50px);
+  line-height: 1;
+}
+
+.bo__float small {
+  display: block;
+  font-family: "IM Fell English", Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(12px, calc(var(--s) * 0.25), 19px);
+  letter-spacing: 1px;
+  color: #fff4dc;
+  -webkit-text-stroke-width: 5px;
+}
+
+@keyframes bo-float {
+  0% {
+    transform: translate(-50%, -60%) scale(0.3);
+    opacity: 0;
+  }
+  12% {
+    transform: translate(-50%, -105%) scale(1.18);
+    opacity: 1;
+  }
+  22% {
+    transform: translate(-50%, -105%) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -130%) scale(1);
+    opacity: 0;
+  }
+}
+
+.bo__float.is-small strong {
+  font-size: 22px;
+}
+
+.bo__tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 8px 3px;
+  border-radius: 6px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  line-height: 1.05;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.bo__tag[hidden] {
+  display: none;
+}
+
+.bo__tag span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bo__tag strong {
+  font-family: "Abril Fatface", Georgia, serif;
+  font-weight: 400;
+  font-size: 15px;
+}
+
+.bo__tag.is-pop {
+  background: var(--gold);
+}
+
+.bo__tag.is-bad {
+  background: #d9c3cf;
+}
+
+.bo__tag.is-lead {
+  border-color: var(--gold-dark);
+  background: linear-gradient(#fff3c9, #f9d77e);
+}
+
+.bo__tag.is-end {
+  padding: 3px 10px 4px;
+}
+
+.bo__tag.is-end strong {
+  font-size: 21px;
+}
+
+.bo__tag.is-win {
+  background: var(--gold);
+}
+
+.bo__tag.is-name {
+  padding: 1px 9px 3px;
+  font-size: 17px;
+  background: rgba(42, 20, 48, 0.85);
+  color: #fff4dc;
+}
+
+.bo__tag.is-name.is-me {
+  background: var(--gold);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.bo__tag.is-tight {
+  padding: 1px 3px 2px;
+}
+
+.bo__tag.is-tight strong {
+  font-size: 12px;
+}
+
+.bo__tag.is-name.is-tight {
+  font-size: 11px;
+}
+
+@media (max-width: 600px) {
+  .bo__tag:not(.is-end, .is-name) {
+    padding: 2px 4px;
+    font-size: 10px;
+  }
+
+  .bo__tag:not(.is-end, .is-name) strong {
+    font-size: 12px;
+  }
+}
+
+/* ---------- Cuenta regresiva ---------- */
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 14vh;
+  font-family: "Abril Fatface", Georgia, serif;
+  font-size: clamp(110px, 24vw, 230px);
+  color: var(--gold);
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.countdown.is-shown {
+  animation: countdown-pop 0.75s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+@keyframes countdown-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+/* ---------- Pantallas de inicio y final ---------- */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  padding: 56px 14px 14px;
+  overflow-y: auto;
+  background: radial-gradient(circle at 50% 50%, rgba(42, 20, 48, 0.28), rgba(42, 20, 48, 0.62));
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.overlay__card {
+  position: relative;
+  width: min(var(--card), 100%);
+  margin: auto;
+  padding: 26px 26px 20px;
+  background: linear-gradient(#f8eed6, var(--paper));
+  border: 3px solid var(--ink);
+  box-shadow: 0 10px 0 rgba(20, 6, 30, 0.45);
+  text-align: center;
+  animation: bo-card 0.4s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+.overlay__card::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--ink);
+  pointer-events: none;
+}
+
+@keyframes bo-card {
+  0% {
+    transform: translateY(40px) rotate(-1.5deg);
+    opacity: 0;
+  }
+}
+
+.overlay__title {
+  font-family: "Abril Fatface", Georgia, serif;
+  font-size: clamp(46px, 12vw, 78px);
+  line-height: 0.95;
+  color: var(--ink);
+}
+
+.overlay.is-end .overlay__title {
+  font-size: clamp(30px, 7vw, 42px);
+}
+
+.overlay__subtitle {
+  margin: 10px auto 0;
+  max-width: 380px;
+  font-size: clamp(18px, 1.35vw, 25px);
+  line-height: 1.3;
+}
+
+.overlay__score {
+  margin: 6px 0 4px;
+  font-family: "Abril Fatface", Georgia, serif;
+  font-size: 58px;
+  line-height: 1.1;
+  color: var(--gold-dark);
+}
+
+.overlay__score.is-small {
+  margin: 8px 0 0;
+  font-size: 20px;
+}
+
+.overlay__score:empty {
+  display: none;
+}
+
+.overlay__hint {
+  margin-top: 12px;
+  font-size: 17px;
+  font-style: italic;
+  animation: bo-pulse 1.7s ease-in-out infinite;
+}
+
+@keyframes bo-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.overlay .mg-ht__note {
+  font-size: 14px;
+  opacity: 0.95;
+}
+
+/* Ranking compartido, en tinta sobre papel. En el final no puede tapar la montaña. */
+.overlay .mg-lb__list {
+  max-height: min(34vh, 300px);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.overlay .mg-lb {
+  color: var(--ink);
+}
+
+.overlay .mg-lb__row {
+  background: rgba(42, 20, 48, 0.07);
+}
+
+.overlay .mg-lb__row--me {
+  background: rgba(246, 189, 63, 0.55);
+  box-shadow: 0 0 0 1.5px var(--ink) inset;
+}
+
+.overlay .mg-lb__tab {
+  border-color: var(--ink);
+}
+
+.overlay .mg-lb__tab[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.overlay .mg-lb__input {
+  background: #fffaf0;
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.overlay .mg-lb__save {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .overlay.is-end {
+    background: none;
+  }
+
+  .overlay.is-end .overlay__card {
+    margin-right: max(14px, 3.5vw);
+  }
+}
+
+/* ---------- Vertical ---------- */
+
+@media (max-aspect-ratio: 20/23) {
+  .bo__time {
+    left: 16px;
+    top: 54px;
+    transform: none;
+    font-size: 56px;
+  }
+
+  .bo__time.is-low {
+    animation-name: bo-beat-m;
+  }
+
+  .bo__score {
+    right: 16px;
+    top: 56px;
+    font-size: 34px;
+  }
+
+  .bo__streak {
+    right: 16px;
+    top: 96px;
+  }
+
+  .bo__streak span {
+    font-size: 19px;
+  }
+
+  .bo__place {
+    left: 16px;
+    top: 112px;
+    transform: none;
+  }
+
+  .overlay .mg-lb__list {
+    max-height: 21vh;
+  }
+
+  .overlay__card {
+    padding: 24px 18px 16px;
+  }
+
+  .overlay.is-end {
+    background: none;
+  }
+
+  .overlay.is-end .overlay__card {
+    margin-top: 4px;
+  }
+
+  .overlay__hint {
+    font-size: 15px;
+  }
+}
+
+@keyframes bo-beat-m {
+  0% {
+    transform: scale(1.2);
+  }
+  40% {
+    transform: scale(1);
+  }
+}
+
+@media (max-height: 480px) {
+  :root {
+    --card: 360px;
+  }
+
+  .overlay {
+    padding-top: 12px;
+  }
+
+  .overlay__card {
+    padding: 14px 18px 10px;
+  }
+
+  .overlay.is-end .overlay__title {
+    font-size: 26px;
+  }
+
+  .overlay__subtitle {
+    margin-top: 4px;
+    font-size: 15px;
+  }
+
+  .overlay__score {
+    font-size: 40px;
+  }
+
+  .overlay__hint {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+
+  .bo__streak span {
+    font-size: 15px;
+  }
+
+  .bo__streak i {
+    width: 9px;
+    height: 12px;
+  }
+
+  .overlay__title {
+    font-size: 40px;
+  }
+}
