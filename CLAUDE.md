@@ -1,6 +1,6 @@
 # MiniGames
 
-Monorepo of small browser minigames (Neon Cylinder, Flappy Bird, Stack Tower, Rhythm Tap, Jump Ball, Reaction Time, City Bloxx, Sliding Puzzle, Asteroids, Mini Frogger, Neon Drift, Odd One Out, Dunk Shot, Memoria, Kunai Throw, Keepers!, Western Shoot, Barra Libre, Crono Ciego, El Trile, PONG, Block Paddle, Simon, Topos, Snake, Ta-Te-Ti, Conecta 4, Mecano, Final Sentence, Neon Sawblades, Space Rush, Lights Out, Boilerbound, Timber!, Puerco Araña, Circuit Breaker, Ring Runner, Pulso de Acero, Memoria de Color, Al Centro, Bomba Palabra, Cadena de Palabras, Hole in None, Cannon Dodge, Pizza Express, Danger Wings, Click the Number, Macaco Tilt, Templo Rodante, Basta, Impostor, Manchon, Imitame, Birome, Papa Caliente, Derrumbe, Luz Roja, Luz Verde, Pista Loca, Marea de Lava, Dalgona, La Cuerda, Telefono Cortado, Laser Show, Poolnight, Minotauro, El Cohete, Chori y Pan, FlagQuest, Viborita, Camaleon, Buscaminas, Casi Imposible, Buscaoro and La Pared), each independently playable — except Bomba Palabra, Cadena de Palabras, Basta, Impostor, Manchon, La Escalera, Imitame, Papa Caliente, Derrumbe, Luz Roja, Luz Verde, Pista Loca, Marea de Lava, La Cuerda, Telefono Cortado, Laser Show, Poolnight and Camaleon), which are **rooms-only** (they need a multiplayer room and the game server; see "Game server" below). Viborita plays from the landing too, but needs the game server for both its public arena and its room mode — plus a landing page to pick one. (Rocket SpaceX / `rocket-arena`, Patas Largas / `patas-largas` and Viborita / `viborita` still live in the repo but are hidden from the roster via `hidden: true` in their `meta.ts`: rocket-arena due to errors, Patas Largas because its walk is not playable yet — its simulation work and findings are deliberately kept on main, see its `CLAUDE.md` —, and Viborita because it played badly in the first real test (its server namespace `/viborita` stays registered). Their code stays in place.) Stack: Vite + TypeScript, no framework. Deployed as a static site (Vercel), plus a separate Node game server (`server/`) on Railway for the real-time / server-authoritative games.
+Monorepo of small browser minigames (Neon Cylinder, Flappy Bird, Stack Tower, Rhythm Tap, Jump Ball, Reaction Time, City Bloxx, Sliding Puzzle, Asteroids, Mini Frogger, Neon Drift, Odd One Out, Dunk Shot, Memoria, Kunai Throw, Keepers!, Western Shoot, Barra Libre, Crono Ciego, El Trile, PONG, Block Paddle, Simon, Topos, Snake, Ta-Te-Ti, Conecta 4, Mecano, Final Sentence, Neon Sawblades, Space Rush, Lights Out, Boilerbound, Timber!, Puerco Araña, Circuit Breaker, Ring Runner, Pulso de Acero, Memoria de Color, Al Centro, Bomba Palabra, Cadena de Palabras, Hole in None, Cannon Dodge, Pizza Express, Danger Wings, Click the Number, Macaco Tilt, Templo Rodante, Basta, Impostor, Manchon, Imitame, Birome, Papa Caliente, Derrumbe, Luz Roja, Luz Verde, Pista Loca, Marea de Lava, Dalgona, La Cuerda, Telefono Cortado, Laser Show, Poolnight, Minotauro, El Cohete, Chori y Pan, FlagQuest, Viborita, Camaleon, Buscaminas, Casi Imposible, Buscaoro, La Pared and Hornero), each independently playable — except Bomba Palabra, Cadena de Palabras, Basta, Impostor, Manchon, La Escalera, Imitame, Papa Caliente, Derrumbe, Luz Roja, Luz Verde, Pista Loca, Marea de Lava, La Cuerda, Telefono Cortado, Laser Show, Poolnight and Camaleon), which are **rooms-only** (they need a multiplayer room and the game server; see "Game server" below). Viborita plays from the landing too, but needs the game server for both its public arena and its room mode — plus a landing page to pick one. (Rocket SpaceX / `rocket-arena`, Patas Largas / `patas-largas` and Viborita / `viborita` still live in the repo but are hidden from the roster via `hidden: true` in their `meta.ts`: rocket-arena due to errors, Patas Largas because its walk is not playable yet — its simulation work and findings are deliberately kept on main, see its `CLAUDE.md` —, and Viborita because it played badly in the first real test (its server namespace `/viborita` stays registered). Their code stays in place.) Stack: Vite + TypeScript, no framework. Deployed as a static site (Vercel), plus a separate Node game server (`server/`) on Railway for the real-time / server-authoritative games.
 
 ## Conventions (must follow)
 
@@ -188,6 +188,7 @@ Some room games stream each player's live position over their own **ephemeral br
 | `templo-rodante` | 8 x ~3/s = **24/s** | **No califica.** Manda eventos de pose, no posiciones: el rival se anima solo. |
 | `birome` | 8 x ~3/s = **24/s** (techo 8 x 8.3/s = 67/s) | **No califica.** Manda los quiebres del trazo, no posiciones: la linea del rival se reconstruye exacta. |
 | `dalgona` | 8 x 4/s = **32/s** (solo si cambio algo; sobre el canal de la sala) | **No califica.** Manda el tallado por niveles y el tramo roto, no la galleta: la grieta es determinista y cada pantalla la redibuja. |
+| `hornero` | 8 x 20/s = **160/s** de subida (+ 20 snapshots/s de bajada por sala) | **Nacio en el server**: el barro y la comida son estado compartido. Sin server cae a un patio por jugador, con una foto de ~200 bytes a 4/s por el canal de la sala (32/s). |
 | `casi-imposible` | 8 x 4/s = **32/s** (solo si cambio algo; sobre el canal de la sala) | **No califica.** Los rivales son calcos en el piso, solo cosmeticos: cada uno juega contra sus propias bolitas, asi que alcanza con una posicion suavizada. |
 | `el-cohete` | 8 x ~0.5/s = **4/s** (eventos: apostó, cobró, explotó, vuelo nuevo, keepalive 2 s; sobre el canal de la sala) | **No califica.** El vuelo es determinista por semilla y cada cliente lo simula; solo viajan las decisiones de cada jugador. |
 | `camaleon` | 8 x 15/s = **120/s** | **Nacio en el server**, que ademas de arbitrar las tandas decide que le llega a cada uno: al que busca no se le manda nada de los escondidos hasta que sale a buscar. |
@@ -238,7 +239,9 @@ redondo de programa de TV barrido por lasers: el server manda la semilla del sho
 resuelve los empujones; cada cliente genera los lasers y juzga su propio toque), **Poolnight** (`poolnight`, pool de bar en equipos: el server es duenio de la mesa, las reglas, los turnos y los bots, y resuelve cada tiro de una vez con una funcion pura; el cliente solo evalua los tramos de movimiento), **Chori y Pan** (`chori-y-pan`, plataformero cooperativo por parejas: hibrido como Derrumbe — cada cliente simula su heroe y el server arbitra los mecanismos, las muertes y las llegadas de cada pareja; su modo local no usa el server), **Camaleon** (`camaleon`, escondidas con pintura: el server reparte los papeles de cada tanda, lleva el reloj, las bolitas, los encontrados y los puntos, y guarda y reenvia la pintura de cada uno; cada cliente simula su cuerpo y su punteria), **Neon Drift** (`car-race`, **relay** de
 posiciones — no usa el server para arbitrar nada, ver abajo) **y Cannon Dodge** (`cannon-dodge`, el
 mismo relay para los piratas de la isla). Ademas,
-**La Feria** (la sala 3D, `src/lobby3d/`) usa el namespace `/lobby` como relay de los
+**Hornero** (`hornero`, todos en el mismo laberinto: el server es duenio del barro, la comida y los
+bichos; cada cliente mueve su pajaro y juzga su propio choque; un jugador no usa el server) tambien
+esta en el server, y **La Feria** (la sala 3D, `src/lobby3d/`) usa el namespace `/lobby` como relay de los
 muñecos entre ronda y ronda, reloj compartido y guardian del record de su parkour
 (`server/src/games/lobby.ts`).
 
@@ -277,7 +280,7 @@ Estructura de `server/` (paquete propio, aislado del build de Vite, con su propi
   usa declara `join(nickname, roster)` y listo.
 - `src/protocol.ts` — tipos de mensajes (por juego: `wb:*` de Bomba Palabra,
   `wc:*` de Cadena de Palabras, `pg:*` de PONG, `bt:*` de Basta, `im:*` de Impostor,
-  `tc:*` de Telefono Cortado, `cd:*` de Cannon Dodge, `pt:*` de Manchon, `mt:*` de Imitame, `hp:*` de Papa Caliente, `dr:*` de Derrumbe, `lr:*` de Luz Roja, Luz Verde, `pl:*` de Pista Loca, `ml:*` de Marea de Lava, `lc:*` de La Cuerda, `ls:*` de Laser Show, `bi:*` de Poolnight, `cp:*` de Chori y Pan, `cm:*` de Camaleon, `vb:*` de Viborita, `lb:*` de La Feria). **Se duplican en el cliente**
+  `tc:*` de Telefono Cortado, `cd:*` de Cannon Dodge, `pt:*` de Manchon, `mt:*` de Imitame, `hp:*` de Papa Caliente, `dr:*` de Derrumbe, `lr:*` de Luz Roja, Luz Verde, `pl:*` de Pista Loca, `ml:*` de Marea de Lava, `lc:*` de La Cuerda, `ls:*` de Laser Show, `bi:*` de Poolnight, `cp:*` de Chori y Pan, `cm:*` de Camaleon, `hr:*` de Hornero, `vb:*` de Viborita, `lb:*` de La Feria). **Se duplican en el cliente**
   (p.ej. `src/games/word-bomb/game/WordBombTransport.ts`,
   `src/games/word-chain/game/WordChainTransport.ts` y
   `src/games/pong/game/PongProtocol.ts`) por la regla de decoupling (no se
@@ -516,6 +519,11 @@ Estructura de `server/` (paquete propio, aislado del build de Vite, con su propi
   rondas los clientes navegan de una pagina a la otra y no todos a la vez, asi que el
   `GameRoom` puede sobrevivir con los votos de la ronda anterior adentro. Ver el `CLAUDE.md`
   de `car-race`.
+- `src/games/hornero.ts` + `src/games/hornero/` — `HorneroSim`: Hornero (namespace `/hornero`, prefijo `hr:`). Corre la
+  misma clase `World` que el cliente en modo `server`; `hornero/` es una **copia literal** de
+  `src/games/hornero/game/{constants,levels,World}.ts` que se regenera con
+  `sh server/scripts/sync-hornero.sh` (no editarla a mano). Paso fijo de 60 Hz y snapshot cada 3
+  pasos. Ver el `CLAUDE.md` de `hornero`.
 - `src/games/lobby.ts` — `LobbySim`: La Feria (la sala 3D, no es un juego). **Relay**
   como Neon Drift: reenvia `lb:pos` de cada muñeco estampando el nickname (con tope de
   ~28/s por jugador), recuerda la ultima posicion y el accesorio de cada uno para el que
@@ -634,9 +642,9 @@ contra el `/health` y gana la primera que contesta.
   el cartel de "no disponible" (antes cada uno leia la env en su `constants.ts`), y lo que
   usa Neon Drift para elegir enlace de sala (server vs Supabase).
 - `resolveGameServerUrl()` — la URL a la que conectarse, con caida al respaldo. **La
-  llaman los veintiun juegos server-side** en su `connect()` (`word-bomb`, `word-chain`,
+  llaman los veintidos juegos server-side** en su `connect()` (`word-bomb`, `word-chain`,
   `basta`, `impostor`, `telefono-cortado`, `pong`, `car-race`, `cannon-dodge`, `paint-turf`, `imitame`,
-  `hot-potato`, `derrumbe`, `luz-roja`, `pista-loca`, `marea-lava`, `la-cuerda`, `laser-show`, `poolnight`, `chori-y-pan`, `camaleon`, `viborita`), que por eso es `async` y
+  `hot-potato`, `derrumbe`, `luz-roja`, `pista-loca`, `marea-lava`, `la-cuerda`, `laser-show`, `poolnight`, `chori-y-pan`, `hornero`, `camaleon`, `viborita`), que por eso es `async` y
   tiene un flag `connecting`
   contra la doble conexion en la ventana del `await`. Si el resolver viviera solo en la
   landing el respaldo seria decorativo: el chip diria "en linea" y los juegos seguirian
