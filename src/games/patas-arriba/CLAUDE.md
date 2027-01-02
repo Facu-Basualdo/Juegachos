@@ -90,6 +90,8 @@ node scripts/patas-arriba/estimate-runs.ts         # cuanto dura una partida (mo
 node scripts/patas-arriba/qa.mjs                   # tres navegadores, con `npm run dev`
 node scripts/patas-arriba/perf.mjs chromium 4      # 60 s con la CPU frenada 4x
 node scripts/patas-arriba/fake-room.ts             # sala de 8 con un Supabase de mentira
+node scripts/patas-arriba/cover.mjs                # regenera la portada
+node scripts/patas-arriba/video.ts salida.mp4      # video de 30 s (el archivo no se versiona)
 ```
 
 Los `.ts` corren directo con Node 22.18 o mas nuevo.

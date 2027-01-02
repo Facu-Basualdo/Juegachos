@@ -37,6 +37,8 @@ export function initScript({ plan, fake }) {
   let base = 0;
   let i = 0;
   const due = (now) => {
+    // Antes de largar no hay toques: en la pantalla de inicio arrancarian la partida.
+    if (base === 0) return;
     while (i < plan.presses.length && base + when(plan.presses[i]) <= now) {
       press("Space", base + when(plan.presses[i]));
       i++;
@@ -59,6 +61,14 @@ export function initScript({ plan, fake }) {
       base = now + 3000;
       press("Enter", now);
       fixed = false;
+    };
+    /** En una sala larga solo: `at` es cuando empezo la cuenta. Devuelve la hora actual. */
+    window.__sync = (at) => {
+      if (at !== undefined) {
+        base = at + 3000;
+        fixed = false;
+      }
+      return now;
     };
     /** Corre hasta `ms` de partida (o hasta perder) a `hz` cuadros por segundo. */
     window.__runTo = (ms, hz) => {
