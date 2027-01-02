@@ -1,5 +1,5 @@
 import { initRoomMode, type RoomMode } from "../../../shared/room/roomMode";
-import { clearRoomRun, elapsedSince, loadRoomRun, saveRoomRun } from "../../../shared/room/roomRun";
+import { elapsedSince, loadRoomRun, saveRoomRun } from "../../../shared/room/roomRun";
 import {
   BEST_KEY,
   COUNTDOWN_LABELS,
@@ -292,7 +292,8 @@ export class Game {
   private report(): void {
     if (this.reported || !this.room) return;
     this.reported = true;
-    clearRoomRun(this.room as RoomMode, GAME_ID);
+    // La partida guardada no se borra aca: si el reporte no llega (cerrar o recargar lo
+    // corta), al volver se retoma terminada y con su puntaje en vez de jugar de nuevo.
     this.room.reportScore(this.dig.score);
   }
 
