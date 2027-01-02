@@ -10,7 +10,7 @@ Veintidós juegos confirmados por Matias el 2026-12-23, más una lista de candid
 
 | Orden propuesto | Juego | id propuesto | Dificultad | Estado |
 | --- | --- | --- | --- | --- |
-| 1 | La Pared | `la-pared` | Media | Sin empezar |
+| 1 | La Pared | `la-pared` | Media | Con observaciones |
 | 2 | Panzazo | `panzazo` | Media | Sin empezar |
 | 3 | Al Borde | `al-borde` | Baja | Sin empezar |
 | 4 | Jirafas | `jirafas` | Media | Sin empezar |
@@ -32,6 +32,31 @@ Veintidós juegos confirmados por Matias el 2026-12-23, más una lista de candid
 | 20 | Sin Instrucciones | `sin-instrucciones` | Media | Sin empezar |
 | 21 | A Pulmón | `a-pulmon` | Baja | Sin empezar |
 | 22 | Control de Calidad | `control-de-calidad` | Baja | Sin empezar |
+
+## Dónde quedó
+
+**En pausa desde el 2026-12-23, por pedido de Matias.** Hay 2 juegos hechos de 22: Buscaoro y La Pared. **El que sigue es Panzazo**, y no está empezado. Después, el orden de la tabla de arriba, con La Mudanza al final.
+
+- **Dónde está el trabajo:** carpeta `../Juegachos-22`, rama `feature/22-juegos`. El commit de Buscaoro está subido al fork; el arreglo de Buscaoro y La Pared están commiteados sin subir. No hay PR.
+- **Qué falta de La Pared:** ver "Cambios y pruebas a mano pendientes, por juego".
+- **De dónde partir para el próximo:** copiar de `src/games/la-pared/game/` lo que no es del juego: `Loop.ts` (calidad que se adapta sola), `geo.ts`, `rng.ts`, `devRoom.ts` (sala de mentira con lag y pérdida, solo en desarrollo), `Rivals.ts` (mensajes de sala con número de orden) y el armado de luz y brillo de `Stage.ts`. La portada se hace con `scripts/covers/<id>/` y `node scripts/covers/shot.mjs <id>`.
+- **Herramientas de prueba:** en `docs/herramientas-prueba/` de esa carpeta (no se versiona: `docs/` está ignorada). Son los scripts de navegadores, rendimiento, salas falsas y video, y la guía para los revisores. Las rutas de adentro apuntan a una carpeta temporal: hay que ajustarlas.
+
+Lo que costó encontrar y vale para todos los que faltan:
+
+1. **Dibujar todo una vez al cargar la página**, también lo que aparece poco. Si no, la primera vez que aparece se congela el juego hasta 2 segundos.
+2. **Al bajar la calidad, no apagar luces con sombra ni saltear el brillo:** eso obliga a recompilar y congela. Se baja la resolución y se deja la sombra en intensidad cero.
+3. **En sala, no borrar la partida guardada al reportar el puntaje.** Si la recarga corta el envío, el jugador empieza de nuevo.
+4. **La semilla de sala incluye el cierre de la ronda**, para que la revancha no repita la partida.
+5. **Un rival que se desconecta no puede terminar la partida de uno que sigue jugando.**
+6. **Mirar las salas de 2, 3 y 4, no solo la de 8:** la cámara cambia y se cortan carteles y personajes.
+7. **Los carteles grandes en el centro tapan lo que hay que mirar.** Van a un costado o en boca de un personaje.
+
+## Prioridad: la computadora
+
+Decidido por Matias el 2026-12-23, para todos los juegos de este plan: **se prioriza que se vean bien en computadora, que es donde se van a jugar.** En celular no se van a jugar, así que no se ajusta ni se revisa ahí. Los juegos nuevos van con `mobile: false`. Donde más abajo este documento pide celular, manda esta sección.
+
+Las pruebas y las revisiones se hacen en tamaños de computadora: 1280x720, 1366x768, 1440x900, 1920x1080 y ultra ancha (2560x1080).
 
 ## La idea de fondo
 
@@ -353,7 +378,15 @@ Se completa al terminar cada uno: qué cambió respecto de la idea original y qu
 - **Cambios:** tres capas de 20 segundos, cada una más rica y más peligrosa; una racha que multiplica hasta por tres; y la basura se puede soltar con otro toque.
 - **Revisión:** aprobaron fluidez, comprensión y diversión. Visual y errores no aprobaron en la primera vuelta; se corrigió lo que marcaron, y Matias lo dio por terminado antes de la segunda vuelta. La portada nueva tampoco pasó por revisión.
 - **Detalles que quedaron:** en celular con 8 jugadores, los carteles tapan parte de la cara de los rivales y algunos montos de la fila final se tocan; el cartel del puesto propio es muy chico.
+- **Arreglo posterior:** en sala, recargar en la fila del final hacía empezar la partida de nuevo. Ahora vuelve terminada y con su puntaje.
 - **Falta probar a mano:** Safari real, un celular real y una sala real por internet.
+
+### La Pared
+
+- **Cambios:** paredes con trampa (sin aviso previo, con el agujero tapado un momento o que cambia de pose a último momento); los empates se definen por estilo, o sea por acomodarse antes; y un conductor que avisa y comenta.
+- **Revisión:** aprobaron fluidez, comprensión, diversión, y errores y sala. **Visual no aprobó en las tres vueltas**; por eso queda con observaciones. En la última solo quedaba el cartel "LA PARED" cortado en salas de 2 a 4. Se corrigió y se miró en capturas de 1920x1080 con 2, 3 y 4 jugadores, pero ningún revisor lo volvió a ver.
+- **Límite conocido:** en sala, si alguien ya se cayó y cierra la pestaña antes de la foto final, puede perder su puntaje.
+- **Falta probar a mano:** Safari real, una PC con Windows y una sala real por internet. Las salas se probaron con jugadores falsos, de hasta 8.
 
 ## Estética oscura que se ve bien
 

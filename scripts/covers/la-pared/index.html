@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Portada de La Pared</title>
+    <link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet" />
+    <style>
+      body { margin: 0; width: 800px; height: 800px; overflow: hidden; background: #1f0d3d; position: relative; }
+      canvas { position: absolute; inset: 0; }
+      .title { position: absolute; left: 0; right: 0; top: 26px; height: 170px; text-align: center; font: 400 172px/1 "Lilita One", sans-serif; letter-spacing: 2px; transform: rotate(-3deg); white-space: nowrap; }
+      .title span { position: absolute; left: 0; right: 0; top: 0; }
+      .title .back { color: #2b1048; -webkit-text-stroke: 46px #2b1048; paint-order: stroke fill; text-shadow: 0 14px 0 #2b1048, 0 26px 24px rgba(20, 4, 40, 0.7); }
+      .title .edge { color: #ff5fa2; -webkit-text-stroke: 22px #ff5fa2; paint-order: stroke fill; text-shadow: 0 6px 0 #c93a7c, 0 10px 0 #c93a7c; }
+      .title .face { background: linear-gradient(#ffffff 18%, #ffe98a 46%, #ffc21f 62%, #ff9a1f 92%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    </style>
+  </head>
+  <body>
+    <div class="title"><span class="back">La Pared</span><span class="edge">La Pared</span><span class="face">La Pared</span></div>
+    <script type="module" src="./cover.ts"></script>
+  </body>
+</html>
