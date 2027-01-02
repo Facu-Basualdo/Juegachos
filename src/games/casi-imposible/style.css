@@ -1,0 +1,242 @@
+/*
+ * Casi Imposible. Ver DESIGN.md ("Juguete de mesa"): tinta sobre la mesa, una sola
+ * tipografia, sin cajas. --ink y --table cambian con el capitulo (chapters.ts).
+ */
+:root {
+  --ci-red: #e5342b;
+  --ci-blue: #1f49d8;
+  --ci-green: #4fb87a;
+  --ci-gold: #f2b51d;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #b9b5e8;
+  overscroll-behavior: none;
+}
+
+#app { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+
+.game-canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+
+.ci {
+  --ink: #1f1a40;
+  --table: #b9b5e8;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--ink);
+  font-family: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 700;
+}
+.ci [hidden] { display: none !important; }
+
+/* ---------- Mientras se juega ---------- */
+
+.ci-bar {
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 34px;
+  font-size: 22px;
+  line-height: 1;
+}
+.ci-bar b { font-weight: 800; font-size: 34px; font-variant-numeric: tabular-nums; }
+.ci-bar small { font-size: 18px; opacity: 0.55; font-weight: 700; }
+.ci-level, .ci-deaths { display: inline-flex; align-items: baseline; gap: 7px; min-width: 150px; }
+.ci-level { justify-content: flex-end; }
+.ci-level small { margin-left: -5px; }
+.ci-deaths b { display: inline-block; color: var(--ink); }
+.ci-deaths.is-hit b { animation: ci-hit 0.32s ease-out; }
+.ci-coins { display: inline-flex; gap: 6px; }
+.ci-coins:empty { display: none; }
+.ci-coins i {
+  width: 17px; height: 17px; border-radius: 50%;
+  border: 2.5px solid var(--ink); opacity: 0.45;
+  transition: background 0.15s, opacity 0.15s, transform 0.2s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.ci-coins i.is-got { background: var(--ci-gold); opacity: 1; transform: scale(1.12); }
+
+.ci-quit {
+  position: absolute; right: 14px; top: -2px;
+  pointer-events: auto; cursor: pointer;
+  padding: 7px 4px; border: 0; background: none; color: inherit;
+  font: inherit; font-size: 15px;
+  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px;
+}
+.ci-quit:hover { text-decoration-color: var(--ci-red); }
+.ci-quit:focus-visible, .ci-grid button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.ci-phrase {
+  position: absolute; left: 16px; right: 16px; bottom: 18px;
+  text-align: center; font-size: 19px; font-weight: 600; opacity: 0.8;
+  text-wrap: balance;
+}
+
+.is-room .ci-bar { top: 46px; }
+.is-room .ci-phrase { bottom: 52px; }
+
+/* Riel de la sala: por donde va cada uno, sin tocar el tablero. */
+.ci-rail {
+  position: absolute; left: 0; right: 0; bottom: 14px;
+  display: flex; justify-content: center; gap: 8px;
+}
+.ci-stop {
+  display: inline-flex; align-items: center; gap: 3px;
+  min-width: 46px; height: 26px; padding: 0 5px;
+  border-bottom: 3px solid color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.ci-stop i { font-style: normal; font-size: 13px; opacity: 0.55; margin-right: 2px; }
+.ci-stop b {
+  display: grid; place-items: center; width: 19px; height: 19px; border-radius: 5px;
+  background: var(--c); color: #fff; font-size: 12px; font-weight: 800; line-height: 1;
+}
+.ci-stop b.is-me { outline: 2px solid var(--ink); outline-offset: 1px; margin-right: 3px; }
+
+.ci-intro {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center;
+  padding: 0 24px; opacity: 0;
+}
+.ci-intro b { font-size: clamp(120px, 26vmin, 240px); line-height: 0.82; font-weight: 800; letter-spacing: -0.04em; }
+.ci-intro span { font-size: clamp(22px, 4vmin, 34px); font-weight: 700; text-wrap: balance; margin-top: 14px; }
+.ci-intro small { font-size: 17px; opacity: 0.6; margin-top: 6px; }
+.ci-intro.is-shown { animation: ci-intro 1.35s ease both; }
+
+.countdown {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: clamp(150px, 34vmin, 300px); font-weight: 800; letter-spacing: -0.05em; opacity: 0;
+}
+.countdown.is-shown { animation: countdown-pop 0.75s ease-out; }
+
+/* El numero se lee sobre las baldosas claras y sobre la mesa oscura. */
+.ci-intro b, .ci-intro span, .ci-intro small, .countdown {
+  text-shadow: 0 0 2px var(--table), 0 0 14px var(--table), 0 0 30px var(--table), 0 0 60px var(--table);
+}
+
+.ci-stick {
+  position: absolute; left: -44px; top: -44px; width: 88px; height: 88px;
+  border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--ink) 40%, transparent);
+}
+.ci-stick i {
+  position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px;
+  border-radius: 9px; background: var(--ci-red); opacity: 0.8;
+}
+
+/* ---------- Inicio y final ---------- */
+
+.ci-overlay {
+  position: absolute; inset: 0; pointer-events: auto;
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  display: flex;
+  background: color-mix(in srgb, var(--table) 84%, transparent);
+  backdrop-filter: blur(3px);
+}
+.ci-panel {
+  margin: auto; width: 100%; max-width: 700px;
+  padding: 58px 20px 34px;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+}
+
+.ci-title {
+  font-weight: 800; font-size: clamp(58px, 12.5vw, 112px); line-height: 0.9;
+  letter-spacing: -0.045em; padding-top: 0.12em;
+}
+.ci-title--end { font-size: clamp(46px, 10vw, 84px); }
+.ci-w { display: inline-block; }
+.ci-i { position: relative; display: inline-block; }
+.ci-i::before {
+  content: ""; position: absolute; left: 50%; top: 0.09em; width: 0.19em; height: 0.19em;
+  transform: translateX(-50%); border-radius: 50%; background: var(--ci-blue);
+  animation: ci-roll 1.5s ease-in-out infinite alternate;
+}
+.ci-i--sq::before { border-radius: 0.035em; background: var(--ci-red); animation: none; width: 0.2em; height: 0.2em; }
+
+.ci-sub { font-size: 19px; font-weight: 600; margin-top: 14px; }
+.ci-go { font-size: 17px; font-weight: 600; margin-top: 16px; }
+.ci-sub, .ci-go { text-wrap: balance; }
+.ci-go b { font-weight: 800; }
+.ci-life { font-size: 15px; font-weight: 600; opacity: 0.65; margin-top: 4px; }
+
+.ci-grid {
+  display: grid; grid-template-columns: repeat(10, 1fr); gap: 7px;
+  width: 100%; max-width: 560px; margin: 22px auto 6px;
+}
+.ci-grid:empty { display: none; }
+.ci-grid button {
+  position: relative; aspect-ratio: 1; border: 0; border-radius: 9px;
+  font: inherit; font-size: 18px; color: var(--ink); line-height: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.ci-grid button:disabled b { opacity: 0.38; }
+.ci-grid .is-done, .ci-grid .is-next { cursor: pointer; transition: transform 0.12s ease; }
+.ci-grid .is-done { background: #5fc98a; color: #0d2f1d; box-shadow: 0 3px 0 #37925c; }
+.ci-grid .is-next { background: var(--ci-red); color: #fff; box-shadow: 0 3px 0 #a81d16; }
+.ci-grid .is-done:hover, .ci-grid .is-next:hover { transform: translateY(-2px); }
+.ci-grid .is-done:active, .ci-grid .is-next:active { transform: translateY(2px); }
+.ci-grid small { font-size: 12px; font-weight: 700; opacity: 0.75; }
+.ci-legend { font-size: 15px; font-weight: 600; opacity: 0.7; margin-top: 8px; text-wrap: balance; }
+.ci-legend:empty { display: none; }
+
+/* El ranking compartido viene pensado para fondo oscuro: aca hereda la tinta. */
+.ci .mg-lb { color: inherit; margin-top: 18px; }
+.ci .mg-lb__tab { border-color: color-mix(in srgb, var(--ink) 40%, transparent); }
+.ci .mg-lb__tab[aria-pressed="true"] { background: var(--ink); color: var(--table); border-color: var(--ink); }
+.ci .mg-lb__row { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.ci .mg-lb__row--me { background: color-mix(in srgb, var(--ink) 18%, transparent); box-shadow: 0 0 0 2px var(--ink) inset; }
+.ci .mg-lb__input { background: #fffdf7; color: #1c1633; border-color: var(--ink); }
+.ci .mg-lb__save { background: var(--ink); color: var(--table); }
+
+@keyframes countdown-pop {
+  0% { opacity: 0; transform: scale(0.5); }
+  18% { opacity: 1; transform: scale(1.08); }
+  34% { transform: scale(1); }
+  78% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+@keyframes ci-intro {
+  0% { opacity: 0; transform: translateY(18px); }
+  16% { opacity: 1; transform: none; }
+  76% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-12px); }
+}
+@keyframes ci-hit {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.45) rotate(-5deg); color: var(--ci-red); }
+  100% { transform: scale(1); }
+}
+@keyframes ci-roll {
+  from { margin-left: -0.13em; }
+  to { margin-left: 0.13em; }
+}
+
+@media (max-width: 719px) {
+  .ci-bar { top: 56px; gap: 14px; justify-content: space-between; padding: 0 16px; font-size: 17px; }
+  .ci-bar b { font-size: 28px; }
+  .ci-bar small { font-size: 15px; }
+  .ci-level, .ci-deaths { min-width: 0; }
+  .ci-quit { top: -44px; right: 14px; }
+  .ci-phrase { font-size: 17px; }
+  .is-room .ci-bar { top: 86px; }
+  .ci-grid { grid-template-columns: repeat(6, 1fr); max-width: 340px; }
+  .ci-stop { min-width: 38px; padding: 0 3px; }
+  .ci-rail { gap: 5px; }
+}
+
+@media (max-height: 459px) {
+  .ci-bar { top: 10px; }
+  .ci-phrase { bottom: 8px; font-size: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ci-i::before { animation: none; }
+}
